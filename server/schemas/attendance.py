@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import ConfigDict, BaseModel
 from typing import Optional, List
 from datetime import datetime
 
@@ -18,8 +18,7 @@ class AttendanceRecordResponse(AttendanceRecordBase):
     id: str
     createdAt: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class EventAttendanceResponse(BaseModel):
     eventId: str

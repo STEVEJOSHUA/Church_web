@@ -1,32 +1,41 @@
-from pydantic import BaseModel, EmailStr
-from typing import Optional
 from datetime import datetime
+from typing import List, Optional
+
+from pydantic import BaseModel, Field
 
 
 class UserCreate(BaseModel):
-    email: EmailStr
-    password: str
+    mobile: str = Field(..., min_length=10, max_length=20)
+    password: str = Field(..., min_length=8, max_length=200)
     admin: bool = False
-    firstName: str
-    lastName: str
+    volunteer: bool = False
+    permissions: List[str] = Field(default_factory=list)
+    firstName: Optional[str] = None
+    lastName: Optional[str] = None
+    email: Optional[str] = None
     personId: Optional[str] = None
     isActive: bool = True
 
 
 class UserUpdate(BaseModel):
-    email: Optional[EmailStr] = None
-    password: Optional[str] = None
+    mobile: Optional[str] = Field(None, min_length=10, max_length=20)
+    password: Optional[str] = Field(None, min_length=8, max_length=200)
     admin: Optional[bool] = None
+    volunteer: Optional[bool] = None
+    permissions: Optional[List[str]] = None
     firstName: Optional[str] = None
     lastName: Optional[str] = None
+    email: Optional[str] = None
     personId: Optional[str] = None
     isActive: Optional[bool] = None
 
 
 class UserPublic(BaseModel):
     id: str
-    email: str
+    mobile: str
     admin: bool
+    volunteer: bool = False
+    permissions: List[str] = Field(default_factory=list)
     firstName: str
     lastName: str
     displayName: Optional[str] = None
@@ -34,3 +43,8 @@ class UserPublic(BaseModel):
     isActive: bool
     createdAt: Optional[datetime] = None
     updatedAt: Optional[datetime] = None
+
+
+class PortalAccountRequest(BaseModel):
+    password: Optional[str] = Field(None, min_length=8, max_length=200)
+    mobile: Optional[str] = None

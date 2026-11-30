@@ -1,5 +1,5 @@
-from pydantic import BaseModel, EmailStr
-from typing import Optional, List, Dict
+from pydantic import ConfigDict, BaseModel, EmailStr, field_validator
+from typing import Optional, List
 from datetime import datetime
 
 class ServiceTime(BaseModel):
@@ -8,42 +8,30 @@ class ServiceTime(BaseModel):
     startTime: str
     endTime: str
 
-class NotificationSettings(BaseModel):
-    newBlessingRequests: bool = True
-    eventRSVPs: bool = True
-    taskAssignments: bool = True
-    weeklySummary: bool = False
-
-
-class PushNotificationSettings(BaseModel):
-    desktopEnabled: bool = True
-    soundEnabled: bool = False
-
 
 class SettingsBase(BaseModel):
     churchName: str
-    contactEmail: EmailStr
+    contactEmail: Optional[EmailStr] = None
     phone: str
-    website: str
     address: str
     serviceTimes: List[ServiceTime] = []
-    notificationSettings: NotificationSettings = NotificationSettings()
-    pushNotificationSettings: PushNotificationSettings = PushNotificationSettings()
 
 class SettingsUpdate(BaseModel):
     churchName: Optional[str] = None
     contactEmail: Optional[EmailStr] = None
     phone: Optional[str] = None
-    website: Optional[str] = None
     address: Optional[str] = None
     serviceTimes: Optional[List[ServiceTime]] = None
-    notificationSettings: Optional[NotificationSettings] = None
-    pushNotificationSettings: Optional[PushNotificationSettings] = None
+
+    @field_validator("contactEmail", mode="before")
+    @classmethod
+    def blank_email(cls, v):
+        if isinstance(v, str) and not v.strip():
+            return None
+        return v
 
 class SettingsResponse(SettingsBase):
     id: str
     updatedAt: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
-
+    model_config = ConfigDict(from_attributes=True)

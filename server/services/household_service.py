@@ -1,125 +1,178 @@
-from motor.motor_asyncio import AsyncIOMotorDatabase
-from bson import ObjectId
-from bson.errors import InvalidId
-from typing import List, Optional, Dict
-from utils.helpers import str_to_object_id, get_current_timestamp
+from typing import Dict, List, Optional
+
 from schemas.household import HouseholdCreate, HouseholdUpdate
-from services.person_service import get_people_by_household
+from schemas.person import PersonUpdate
+from services.person_service import get_person_by_id, get_people_by_ids, serialize_person, update_person
+from utils.helpers import clean_id, get_current_timestamp
 
-async def create_household(db: AsyncIOMotorDatabase, household_data: HouseholdCreate) -> Dict:
-    household_dict = household_data.model_dump()
-    household_dict["memberIds"] = [ObjectId(mid) for mid in household_dict.get("memberIds", [])]
-    household_dict["headOfHousehold"] = ObjectId(household_dict["headOfHousehold"])
-    household_dict["createdAt"] = get_current_timestamp()
-    household_dict["updatedAt"] = get_current_timestamp()
-    
+
+def serialize_household(household: Optional[Dict]) -> Optional[Dict]:
+    if not household:
+        return None
+    out = dict(household)
+    out["id"] = str(out["_id"])
+    out["memberIds"] = [str(m) for m in out.get("memberIds") or []]
+    out["headOfHousehold"] = clean_id(out.get("headOfHousehold"))
+    out["femaleHeadOfHousehold"] = clean_id(out.get("femaleHeadOfHousehold"))
+    return out
+
+
+def _validate_heads(member_ids: List[str], head_id: Optional[str], female_head_id: Optional[str]) -> None:
+    if not head_id:
+        raise ValueError("Head of household is required")
+    if head_id not in member_ids:
+        raise ValueError("Head of household must be one of the members")
+    if female_head_id and female_head_id not in member_ids:
+        raise ValueError("Spouse must be one of the members")
+    if female_head_id and female_head_id == head_id:
+        raise ValueError("Head of household and spouse must be different people")
+
+
+async def sync_household_member_people(
+    db,
+    household_id: str,
+    head_id: str,
+    female_head_id: Optional[str],
+    member_ids: List[str],
+    previous_member_ids: Optional[List[str]],
+) -> None:
+    prev = set(previous_member_ids or [])
+    for pid in prev - set(member_ids):
+        previous_person = await get_person_by_id(db, pid)
+        if not previous_person:
+            continue
+        if previous_person.get("role") == "child" and not previous_person.get("originHouseholdId"):
+            await update_person(db, pid, PersonUpdate(originHouseholdId=household_id))
+        await update_person(db, pid, PersonUpdate(householdId=None, role="relative"))
+    for pid in member_ids:
+        if pid == head_id:
+            if female_head_id:
+                await update_person(db, pid, PersonUpdate(householdId=household_id, role="head", maritalStatus="married"))
+            else:
+                await update_person(db, pid, PersonUpdate(householdId=household_id, role="head"))
+        elif female_head_id and pid == female_head_id:
+            await update_person(db, pid, PersonUpdate(householdId=household_id, role="spouse", maritalStatus="married"))
+        else:
+            existing_person = await get_person_by_id(db, pid)
+            current_role = existing_person.get("role") if existing_person else None
+            role = "parent" if current_role == "parent" else "child"
+            if role == "child" and existing_person and not existing_person.get("originHouseholdId"):
+                await update_person(db, pid, PersonUpdate(householdId=household_id, role=role, originHouseholdId=household_id))
+            else:
+                await update_person(db, pid, PersonUpdate(householdId=household_id, role=role))
+
+
+async def assert_members_available_for_household(db, member_ids: List[str], household_id: Optional[str]) -> None:
+    for pid in member_ids:
+        p = await get_person_by_id(db, pid)
+        if not p:
+            raise ValueError("Person not found")
+        hid = p.get("householdId")
+        if not hid or (household_id and hid == household_id):
+            continue
+        if not await db.households.find_one({"_id": hid}):
+            continue
+        raise ValueError(f"{p.get('firstName', '')} {p.get('lastName', '')} already belongs to another household")
+
+
+async def create_household(db, household_data: HouseholdCreate) -> Dict:
+    household_dict = household_data.model_dump(exclude_none=True)
+    members = list(dict.fromkeys(m for m in (clean_id(x) for x in household_dict.get("memberIds", [])) if m))
+    head = clean_id(household_dict.get("headOfHousehold"))
+    if head and head not in members:
+        members.insert(0, head)
+    household_dict["memberIds"] = members
+    household_dict["headOfHousehold"] = head
+    fh = clean_id(household_dict.pop("femaleHeadOfHousehold", None))
+    if fh:
+        household_dict["femaleHeadOfHousehold"] = fh
+    _validate_heads(members, head, fh)
+    now = get_current_timestamp()
+    household_dict["createdAt"] = now
+    household_dict["updatedAt"] = now
     result = await db.households.insert_one(household_dict)
-    household = await db.households.find_one({"_id": result.inserted_id})
-    household["id"] = str(household["_id"])
-    household["memberIds"] = [str(mid) for mid in household["memberIds"]]
-    household["headOfHousehold"] = str(household["headOfHousehold"])
-    return household
+    return await get_household_by_id(db, result.inserted_id)
 
-async def get_household_by_id(db: AsyncIOMotorDatabase, household_id: str) -> Optional[Dict]:
-    try:
-        household = await db.households.find_one({"_id": str_to_object_id(household_id)})
-        if household:
-            household["id"] = str(household["_id"])
-            household["memberIds"] = [str(mid) for mid in household.get("memberIds", [])]
-            household["headOfHousehold"] = str(household["headOfHousehold"])
-        return household
-    except (ValueError, InvalidId):
+
+async def get_household_by_id(db, household_id: str) -> Optional[Dict]:
+    hid = clean_id(household_id)
+    if not hid:
         return None
+    return serialize_household(await db.households.find_one({"_id": hid}))
 
-async def get_household_by_person_id(db: AsyncIOMotorDatabase, person_id: str) -> Optional[Dict]:
-    """Find household where this person is in memberIds or is head of household."""
-    try:
-        person_object_id = str_to_object_id(person_id)
-        household = await db.households.find_one(
-            {"$or": [{"memberIds": person_object_id}, {"headOfHousehold": person_object_id}]}
-        )
-        if household:
-            household["id"] = str(household["_id"])
-            household["memberIds"] = [str(mid) for mid in household.get("memberIds", [])]
-            household["headOfHousehold"] = str(household["headOfHousehold"])
-        return household
-    except (ValueError, InvalidId):
+
+async def get_household_by_person_id(db, person_id: str) -> Optional[Dict]:
+    pid = clean_id(person_id)
+    if not pid:
         return None
+    return serialize_household(await db.households.find_one({"$or": [{"memberIds": pid}, {"headOfHousehold": pid}]}))
 
-async def get_all_households(db: AsyncIOMotorDatabase, skip: int = 0, limit: int = 100) -> tuple[List[Dict], int]:
-    total = await db.households.count_documents({})
-    cursor = db.households.find({}).skip(skip).limit(limit)
-    households = await cursor.to_list(length=limit)
-    
-    for household in households:
-        household["id"] = str(household["_id"])
-        household["memberIds"] = [str(mid) for mid in household.get("memberIds", [])]
-        household["headOfHousehold"] = str(household["headOfHousehold"])
-    
-    return households, total
 
-async def update_household(db: AsyncIOMotorDatabase, household_id: str, household_data: HouseholdUpdate) -> Optional[Dict]:
-    update_dict = {k: v for k, v in household_data.model_dump(exclude_unset=True).items() if v is not None}
-    
+async def get_all_households(db, skip: int = 0, limit: int = 100) -> tuple[List[Dict], int]:
+    docs = await db.households.find({}).sort("name", 1).to_list(length=None)
+    return [serialize_household(h) for h in docs[skip: skip + limit]], len(docs)
+
+
+async def update_household(db, household_id: str, household_data: HouseholdUpdate) -> Optional[Dict]:
+    hid = clean_id(household_id)
+    existing = await db.households.find_one({"_id": hid}) if hid else None
+    if not existing:
+        return None
+    raw = household_data.model_dump(exclude_unset=True)
+    update_dict = {k: v for k, v in raw.items() if v is not None}
+    unset: Dict[str, str] = {}
     if "memberIds" in update_dict:
-        update_dict["memberIds"] = [ObjectId(mid) for mid in update_dict["memberIds"]]
+        update_dict["memberIds"] = list(dict.fromkeys(m for m in (clean_id(x) for x in update_dict["memberIds"]) if m))
     if "headOfHousehold" in update_dict:
-        update_dict["headOfHousehold"] = ObjectId(update_dict["headOfHousehold"])
-    
+        update_dict["headOfHousehold"] = clean_id(update_dict["headOfHousehold"])
+    if "femaleHeadOfHousehold" in raw:
+        fhv = clean_id(raw.get("femaleHeadOfHousehold"))
+        if fhv:
+            update_dict["femaleHeadOfHousehold"] = fhv
+        else:
+            update_dict.pop("femaleHeadOfHousehold", None)
+            unset["femaleHeadOfHousehold"] = ""
+    members = update_dict.get("memberIds", existing.get("memberIds") or [])
+    head = update_dict.get("headOfHousehold", existing.get("headOfHousehold"))
+    female = None if "femaleHeadOfHousehold" in unset else update_dict.get("femaleHeadOfHousehold", existing.get("femaleHeadOfHousehold"))
+    _validate_heads(members, head, female)
     update_dict["updatedAt"] = get_current_timestamp()
-    
-    await db.households.update_one(
-        {"_id": str_to_object_id(household_id)},
-        {"$set": update_dict}
-    )
-    
-    return await get_household_by_id(db, household_id)
+    ops: Dict = {"$set": update_dict}
+    if unset:
+        ops["$unset"] = unset
+    await db.households.update_one({"_id": hid}, ops)
+    return await get_household_by_id(db, hid)
 
-async def delete_household(db: AsyncIOMotorDatabase, household_id: str) -> bool:
-    result = await db.households.delete_one({"_id": str_to_object_id(household_id)})
+
+async def delete_household(db, household_id: str) -> bool:
+    hid = clean_id(household_id)
+    household = await db.households.find_one({"_id": hid}) if hid else None
+    if not household:
+        return False
+    now = get_current_timestamp()
+    await db.people.update_many({"householdId": hid}, {"$unset": {"householdId": ""}, "$set": {"updatedAt": now}})
+    await db.people.update_many({"originHouseholdId": hid}, {"$unset": {"originHouseholdId": ""}, "$set": {"updatedAt": now}})
+    result = await db.households.delete_one({"_id": hid})
     return result.deleted_count > 0
 
-async def get_household_members(db: AsyncIOMotorDatabase, household_id: str) -> List[Dict]:
+
+async def get_household_members(db, household_id: str) -> List[Dict]:
     household = await get_household_by_id(db, household_id)
-    
     if not household:
         return []
-    
-    member_ids = household.get("memberIds", [])
-    if member_ids:
-        member_object_ids = []
-        for mid in member_ids:
-            if isinstance(mid, ObjectId):
-                member_object_ids.append(mid)
-            elif isinstance(mid, str):
-                try:
-                    member_object_ids.append(ObjectId(mid))
-                except (ValueError, InvalidId):
-                    continue
-        
-        if member_object_ids:
-            cursor = db.people.find({"_id": {"$in": member_object_ids}})
-            members = await cursor.to_list(length=1000)
-            
-            for member in members:
-                member["id"] = str(member["_id"])
-                if member.get("householdId"):
-                    member["householdId"] = str(member["householdId"])
-                if member.get("groups"):
-                    member["groups"] = [str(gid) for gid in member["groups"]]
-            return members
-    return []
+    return await get_people_by_ids(db, household.get("memberIds", []))
 
-async def get_family_tree(db: AsyncIOMotorDatabase, household_id: str) -> Dict:
+
+async def get_family_tree(db, household_id: str) -> Optional[Dict]:
     household = await get_household_by_id(db, household_id)
-    
     if not household:
         return None
-    
     members = await get_household_members(db, household_id)
-    
-    return {
-        "household": household,
-        "members": members
-    }
-
+    by_id: Dict[str, Dict] = {m["id"]: m for m in members}
+    for raw in await db.people.find({"originHouseholdId": household["id"]}).to_list(length=None):
+        member = serialize_person(raw)
+        if member["id"] not in by_id:
+            if member.get("role") not in {"head", "spouse", "child", "parent"}:
+                member["role"] = "child"
+            by_id[member["id"]] = member
+    return {"household": household, "members": list(by_id.values())}

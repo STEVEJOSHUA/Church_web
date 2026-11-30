@@ -1,117 +1,177 @@
-# Church Management API
+# Church Management API (backend)
 
-FastAPI backend for the church management application. It exposes a REST API under `/api`, uses MongoDB for persistence, JWT access and refresh tokens for authentication, and serves uploaded images from `/uploads`.
+FastAPI service for the church portal. Data is stored in **Amazon DynamoDB**, uploads on the server disk, and members receive **Web Push** notifications.
 
-## Requirements
+- REST API under `/api`, health check at `/health`
+- One DynamoDB table per collection, named `<DYNAMODB_TABLE_PREFIX><collection>` (created automatically on first start)
+- JWT access + refresh tokens; other sessions are signed out automatically on password change or deactivation
 
-- Python 3.11+ recommended
-- MongoDB 4.4+ (local or Atlas)
+## 1. Requirements
 
-## Setup
+- Python 3.11+
+- An AWS account with DynamoDB in your chosen region
+- For push notifications: VAPID keys (generated below)
 
-1. Create a virtual environment and install dependencies:
+## 2. Configure
 
-   ```bash
-   cd server
-   python -m venv .venv
-   .venv\Scripts\activate
-   pip install -r requirements.txt
-   ```
+```bash
+cd server
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env
+```
 
-2. Configure environment variables. The app loads **`server/.env`** first (recommended), then optional `server/env` if present (later files override earlier). You can also set the same variables in the process environment. Paths are resolved relative to the current working directory when the app starts, so run commands from the `server` folder or place `.env` accordingly.
+Edit `.env`:
 
-   | Variable | Purpose |
-   |----------|---------|
-   | `MONGODB_URL` | MongoDB connection string (default `mongodb://localhost:27017`) |
-   | `MONGODB_DB_NAME` | Database name (default `church_db`) |
-   | `JWT_SECRET_KEY` | Secret for signing JWTs; **required in production**, min 32 characters. If omitted in development, a random key is generated (sessions reset on restart). |
-   | `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | Access token lifetime |
-   | `JWT_REFRESH_TOKEN_EXPIRE_DAYS` | Refresh token lifetime |
-   | `CORS_ORIGINS` | Comma-separated list or JSON array of allowed browser origins |
-   | `DEBUG` | `true` / `false`; verbose errors when `true` |
-   | `ENVIRONMENT` | `development` or `production` (affects CORS and JWT validation strictness) |
-   | `UPLOAD_DIR` | Filesystem folder for uploaded images (default `uploads`) |
-   | `MAX_UPLOAD_BYTES` | Max upload size per file |
-   | `PUBLIC_BASE_URL` | Public origin of this API, used in uploaded file URLs (e.g. `https://api.example.com`). Must match what browsers use to load images. |
-   | `HOST` / `PORT` | Bind address for Uvicorn |
+| Variable | What to put |
+|---|---|
+| `ENVIRONMENT` | `production` on the server (secrets are mandatory) |
+| `DEBUG` | `false` in production (hides API docs and error details) |
+| `AWS_REGION` | Region of your DynamoDB tables, e.g. `ap-south-1` |
+| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | Leave **empty on EC2** and attach an IAM role instead (recommended). Fill only when running outside AWS. |
+| `DYNAMODB_TABLE_PREFIX` | e.g. `church_` – lets several environments share one account (`church_staging_`) |
+| `DYNAMODB_ENDPOINT_URL` | Leave empty for AWS. Only for local emulators. |
+| `DYNAMODB_AUTO_CREATE_TABLES` | `true` creates missing tables on start-up (needs `dynamodb:CreateTable`) |
+| `JWT_SECRET_KEY` | Long random string: `python -c "import secrets;print(secrets.token_urlsafe(48))"` |
+| `PUBLIC_BASE_URL` | Public URL of this API, e.g. `https://api.yourchurch.org` (used for image links) |
+| `CORS_ORIGINS` | Frontend URL(s), comma separated, e.g. `https://app.yourchurch.org` |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | From `python scripts/generate_vapid_keys.py` (generate once, keep forever) |
+| `VAPID_SUBJECT` | `mailto:` address of the church office |
+| `BOOTSTRAP_ADMIN_*` | First administrator account used by `create_admin.py` |
+| `LOGIN_MAX_ATTEMPTS` / `LOGIN_WINDOW_SECONDS` | Sign-in throttling (default 5 failures per 5 minutes) |
 
-   Example `.env` for local development:
+> Changing the VAPID keys later disconnects every device that enabled notifications; they will need to turn them on again.
 
-   ```env
-   MONGODB_URL=mongodb://localhost:27017
-   MONGODB_DB_NAME=church_db
-   JWT_SECRET_KEY=change-me-to-a-long-random-string-at-least-32-chars
-   DEBUG=true
-   ENVIRONMENT=development
-   PUBLIC_BASE_URL=http://127.0.0.1:8000
-   CORS_ORIGINS=http://localhost:8080,http://localhost:5173
-   ```
+## 3. First run
 
-3. Run the API from the `server` directory:
+```bash
+python scripts/generate_vapid_keys.py   # paste the two lines into .env
+python create_admin.py                   # creates the first administrator
+uvicorn main:app --host 127.0.0.1 --port 8050
+```
 
-   ```bash
-   python main.py
-   ```
+Optional demo data (clears all tables first – never run against live data):
 
-   This binds to `HOST` from settings (default `0.0.0.0`) on port **8000**, without auto-reload. For development with reload you can still use:
+```bash
+python seed_static.py
+```
 
-   ```bash
-   uvicorn main:app --reload --host 0.0.0.0 --port 8000
-   ```
+Demo sign-ins after seeding: admin = `BOOTSTRAP_ADMIN_MOBILE` / `BOOTSTRAP_ADMIN_PASSWORD`, member `9000000001` / `Member@1234`, volunteer `9000000002` / `Volunteer@1234`.
 
-   - API root: [http://127.0.0.1:8000](http://127.0.0.1:8000)
-   - OpenAPI docs: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
-   - Health check: `GET /health`
+## 4. IAM permissions (EC2 instance role)
 
-## API overview
+Attach a role to the EC2 instance with this policy (replace region/account/prefix):
 
-| Prefix | Area |
-|--------|------|
-| `/api/auth` | Admin login, member login, refresh, logout |
-| `/api/users` | User accounts (admin-only list/create/update; `GET /api/users/me` for current user) |
-| `/api/people` | People directory |
-| `/api/households` | Households |
-| `/api/groups` | Groups and membership |
-| `/api/events` | Events |
-| `/api/attendance` | Attendance |
-| `/api/tasks` | Tasks |
-| `/api/announcements` | Announcements |
-| `/api/blessings` | Blessing / prayer requests |
-| `/api/dashboard` | Admin and member dashboard stats |
-| `/api/settings` | Church settings |
-| `/api/uploads` | Multipart uploads (requires auth; purpose-based rules) |
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:DescribeTable", "dynamodb:CreateTable",
+        "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:Scan"
+      ],
+      "Resource": "arn:aws:dynamodb:ap-south-1:123456789012:table/church_*"
+    },
+    { "Effect": "Allow", "Action": "dynamodb:ListTables", "Resource": "*" }
+  ]
+}
+```
 
-Static files are mounted at `/uploads` (same folder as `UPLOAD_DIR`).
+Once the tables exist you may remove `dynamodb:CreateTable` and set `DYNAMODB_AUTO_CREATE_TABLES=false`. Enable **Point-in-time recovery** on each table for backups.
 
-## Authentication model
+## 5. Deploy on EC2 (Ubuntu)
 
-- All accounts live in the **`users`** collection.
-- Boolean **`admin`**: `true` may use the admin portal; `false` may use the member portal if **`personId`** points to a `people` document.
-- **`POST /api/auth/admin/login`** rejects non-admin users; **`POST /api/auth/user/login`** rejects admins and users without `personId`.
-- Legacy documents may still have `role: "admin"`; the server treats them as admin until you run the migration below.
+```bash
+sudo apt update && sudo apt install -y python3.11 python3.11-venv nginx certbot python3-certbot-nginx
+sudo mkdir -p /opt/church && sudo chown $USER /opt/church
+# copy the server folder to /opt/church/server, then:
+cd /opt/church/server && python3.11 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cp .env.example .env && nano .env
+.venv/bin/python scripts/generate_vapid_keys.py
+.venv/bin/python create_admin.py
+```
 
-## Data and migrations
+`/etc/systemd/system/church-api.service`:
 
-- **`scripts/migrate_user_admin_flag.py`** — Sets `admin` from legacy `role` / `admin` fields on existing users.
-- **`scripts/migrate_static_data.py`** — One-off bulk import of bundled static demo data (expects a clean database; review before running).
-- **`seed_complete_data.py`** — Seeds a richer demo dataset (run from `server` with `python seed_complete_data.py` after checking the script).
-- **`create_users.py`** — Creates demo users linked to people.
-- **`seed_test_data.py`** — Test-oriented seed data.
+```ini
+[Unit]
+Description=Church API
+After=network.target
 
-Run scripts from the `server` directory with `python scripts/<script>.py` or `python <script>.py` as appropriate. Ensure `MONGODB_URL` and `MONGODB_DB_NAME` match your environment.
+[Service]
+WorkingDirectory=/opt/church/server
+ExecStart=/opt/church/server/.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8050 --proxy-headers --forwarded-allow-ips=127.0.0.1
+Restart=always
+User=ubuntu
 
-## Project layout
+[Install]
+WantedBy=multi-user.target
+```
 
-- `main.py` — FastAPI app, CORS, routers, static mount
-- `config/` — Settings, database, security helpers
-- `routes/` — HTTP routers
-- `services/` — Business logic and Mongo access
-- `schemas/` — Pydantic request/response models
-- `utils/` — Dependencies (current user, admin), authz helpers
+```bash
+sudo systemctl daemon-reload && sudo systemctl enable --now church-api
+```
 
-## Production notes
+Run a **single** uvicorn process: sign-in throttling is kept in memory.
 
-- Set a stable **`JWT_SECRET_KEY`** and **`PUBLIC_BASE_URL`**.
-- Set **`CORS_ORIGINS`** to your real frontend origin(s).
-- Set **`ENVIRONMENT=production`** so missing CORS configuration fails fast.
-- Place **`UPLOAD_DIR`** on persistent storage and ensure the process can read and write it.
+`/etc/nginx/sites-available/church-api`:
+
+```nginx
+server {
+    server_name api.yourchurch.org;
+    client_max_body_size 12m;
+    location / {
+        proxy_pass http://127.0.0.1:8050;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+```bash
+sudo ln -s /etc/nginx/sites-available/church-api /etc/nginx/sites-enabled/
+sudo certbot --nginx -d api.yourchurch.org
+```
+
+HTTPS is required: browsers only allow app install and push notifications on secure sites.
+
+Back up `uploads/` and `private_uploads/` (photos and baptism certificates) – they live on the instance disk.
+
+## 6. Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+The suite runs against an in-memory DynamoDB (moto) and covers authentication, permissions, every module, uploads and notifications.
+
+## 7. Local development without AWS
+
+```bash
+moto_server -p 5005                     # local DynamoDB emulator (from requirements-dev)
+```
+
+In `.env`: `ENVIRONMENT=development`, `DYNAMODB_ENDPOINT_URL=http://127.0.0.1:5005`, `AWS_ACCESS_KEY_ID=local`, `AWS_SECRET_ACCESS_KEY=local`.
+
+## Roles
+
+| Role | Signs in at | Can do |
+|---|---|---|
+| Administrator | `/admin/login` | Everything, including user accounts and settings |
+| Volunteer | `/volunteer/login` | Only the areas granted in **Volunteers** (Manage includes View) |
+| Member | `/user/login` | Own profile, household, events/RSVP, groups, tasks, prayer requests |
+
+## Notifications sent
+
+| Trigger | Who receives it |
+|---|---|
+| New announcement | Everyone |
+| New public event | Everyone (group events: that group + admins) |
+| Task assigned | The person, or every member of the assigned group |
+| New prayer/blessing request | Administrators |
+| Reply to a request | The member who asked |

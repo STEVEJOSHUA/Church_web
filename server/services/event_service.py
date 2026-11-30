@@ -1,136 +1,163 @@
-from motor.motor_asyncio import AsyncIOMotorDatabase
-from bson import ObjectId
-from typing import List, Optional, Dict
-from datetime import datetime
-from utils.helpers import str_to_object_id, get_current_timestamp, coerce_date_fields_to_datetime
-from utils.time_utils import ist_today, storage_calendar_date
+from typing import Dict, List, Optional
+
 from schemas.event import EventCreate, EventUpdate
+from utils.helpers import clean_id, coerce_date_fields_to_datetime, get_current_timestamp
+from utils.time_utils import ist_today, storage_calendar_date
 
 
-async def refresh_event_statuses(db: AsyncIOMotorDatabase) -> None:
-    """Mark events completed when their stored end *calendar date* is before today in IST."""
-    now = get_current_timestamp()
-    today_ist = ist_today()
-    cursor = await db.events.find({"status": {"$in": ["upcoming", "ongoing"]}}).to_list(length=5000)
-    to_complete = []
-    for ev in cursor:
-        end_cal = storage_calendar_date(ev.get("endDate"))
-        if end_cal is None:
-            continue
-        if end_cal < today_ist:
-            to_complete.append(ev["_id"])
-    if to_complete:
-        await db.events.update_many(
-            {"_id": {"$in": to_complete}},
-            {"$set": {"status": "completed", "updatedAt": now}},
-        )
+def effective_status(event: Dict) -> str:
+    stored = event.get("status") or "upcoming"
+    if stored == "cancelled":
+        return "cancelled"
+    today = ist_today()
+    start = storage_calendar_date(event.get("startDate"))
+    end = storage_calendar_date(event.get("endDate")) or start
+    if end and end < today:
+        return "completed"
+    if start and start <= today:
+        return "ongoing"
+    return "upcoming"
 
 
-async def create_event(db: AsyncIOMotorDatabase, event_data: EventCreate, created_by: str) -> Dict:
+def serialize_event(event: Optional[Dict]) -> Optional[Dict]:
+    if not event:
+        return None
+    out = dict(event)
+    out["id"] = str(out["_id"])
+    out["groupId"] = clean_id(out.get("groupId"))
+    out["attendeeIds"] = [str(a) for a in out.get("attendeeIds") or []]
+    out["attendeeCount"] = len(out["attendeeIds"])
+    out["createdBy"] = clean_id(out.get("createdBy"))
+    out["status"] = effective_status(out)
+    return out
+
+
+def _validate_dates(data: Dict) -> None:
+    start, end = data.get("startDate"), data.get("endDate")
+    if start and end and end < start:
+        raise ValueError("End date cannot be before the start date")
+
+
+async def _validate_group(db, group_id: Optional[str]) -> Optional[str]:
+    gid = clean_id(group_id)
+    if gid and not await db.groups.find_one({"_id": gid}):
+        raise ValueError("Selected group does not exist")
+    return gid
+
+
+async def create_event(db, event_data: EventCreate, created_by_person: Optional[str], created_by_user: Optional[str] = None, created_by_name: Optional[str] = None) -> Dict:
     event_dict = event_data.model_dump()
     coerce_date_fields_to_datetime(event_dict, ("startDate", "endDate"))
-    if event_dict.get("groupId"):
-        event_dict["groupId"] = ObjectId(event_dict["groupId"])
-    event_dict["createdBy"] = ObjectId(created_by)
+    _validate_dates(event_dict)
+    event_dict["groupId"] = await _validate_group(db, event_dict.get("groupId"))
+    if event_dict.get("status") != "cancelled":
+        event_dict["status"] = "upcoming"
+    event_dict["createdBy"] = clean_id(created_by_person)
+    event_dict["createdByUserId"] = created_by_user
+    event_dict["createdByName"] = created_by_name
     event_dict["attendeeIds"] = []
     event_dict["attendeeCount"] = 0
-    event_dict["createdAt"] = get_current_timestamp()
-    event_dict["updatedAt"] = get_current_timestamp()
-    
+    now = get_current_timestamp()
+    event_dict["createdAt"] = now
+    event_dict["updatedAt"] = now
     result = await db.events.insert_one(event_dict)
-    event = await db.events.find_one({"_id": result.inserted_id})
-    event["id"] = str(event["_id"])
-    if event.get("groupId"):
-        event["groupId"] = str(event["groupId"])
-    event["attendeeIds"] = [str(aid) for aid in event["attendeeIds"]]
-    event["createdBy"] = str(event["createdBy"])
-    return event
+    return await get_event_by_id(db, result.inserted_id)
 
-async def get_event_by_id(db: AsyncIOMotorDatabase, event_id: str) -> Optional[Dict]:
-    from utils.helpers import safe_object_id_to_str
-    await refresh_event_statuses(db)
-    event = await db.events.find_one({"_id": str_to_object_id(event_id)})
-    if event:
-        event["id"] = str(event["_id"])
-        if event.get("groupId"):
-            event["groupId"] = safe_object_id_to_str(event["groupId"])
-        event["attendeeIds"] = [str(aid) for aid in event.get("attendeeIds", [])]
-        event["createdBy"] = str(event["createdBy"])
-    return event
 
-async def get_all_events(db: AsyncIOMotorDatabase, skip: int = 0, limit: int = 100, status: Optional[str] = None, is_public: Optional[bool] = None) -> tuple[List[Dict], int]:
-    from utils.helpers import safe_object_id_to_str
-    await refresh_event_statuses(db)
-    query = {}
-    if status:
-        query["status"] = status
-    if is_public is not None:
+async def get_event_by_id(db, event_id: str) -> Optional[Dict]:
+    eid = clean_id(event_id)
+    if not eid:
+        return None
+    return serialize_event(await db.events.find_one({"_id": eid}))
+
+
+async def get_all_events(db, skip: int = 0, limit: int = 100, status: Optional[str] = None, is_public: Optional[bool] = None, visible_group_ids: Optional[List[str]] = None) -> tuple[List[Dict], int]:
+    status = None if status in (None, "", "all") else status
+    query: Dict = {}
+    if is_public is True and visible_group_ids:
+        query["$or"] = [{"isPublic": True}, {"groupId": {"$in": visible_group_ids}}]
+    elif is_public is not None:
         query["isPublic"] = is_public
-    
-    total = await db.events.count_documents(query)
-    cursor = db.events.find(query).sort("startDate", 1).skip(skip).limit(limit)
-    events = await cursor.to_list(length=limit)
-    
-    for event in events:
-        event["id"] = str(event["_id"])
-        if event.get("groupId"):
-            event["groupId"] = safe_object_id_to_str(event["groupId"])
-        event["attendeeIds"] = [str(aid) for aid in event.get("attendeeIds", [])]
-        event["createdBy"] = str(event["createdBy"])
-    
-    return events, total
+    docs = await db.events.find(query).sort([("startDate", 1), ("startTime", 1)]).to_list(length=None)
+    events = [serialize_event(e) for e in docs]
+    if status:
+        events = [e for e in events if e["status"] == status]
+    return events[skip: skip + limit], len(events)
 
-async def update_event(db: AsyncIOMotorDatabase, event_id: str, event_data: EventUpdate) -> Optional[Dict]:
-    update_dict = {k: v for k, v in event_data.model_dump(exclude_unset=True).items() if v is not None}
-    
-    if "groupId" in update_dict and update_dict["groupId"]:
-        update_dict["groupId"] = ObjectId(update_dict["groupId"])
+
+async def update_event(db, event_id: str, event_data: EventUpdate) -> Optional[Dict]:
+    eid = clean_id(event_id)
+    existing = await db.events.find_one({"_id": eid}) if eid else None
+    if not existing:
+        return None
+    raw = event_data.model_dump(exclude_unset=True)
+    update_dict = {k: v for k, v in raw.items() if v is not None}
+    unset: Dict[str, str] = {}
+    if "groupId" in raw:
+        gid = await _validate_group(db, raw.get("groupId"))
+        if gid:
+            update_dict["groupId"] = gid
+        else:
+            update_dict.pop("groupId", None)
+            unset["groupId"] = ""
+    if "capacity" in raw and raw["capacity"] is None:
+        unset["capacity"] = ""
     coerce_date_fields_to_datetime(update_dict, ("startDate", "endDate"))
-
+    _validate_dates({"startDate": update_dict.get("startDate", existing.get("startDate")), "endDate": update_dict.get("endDate", existing.get("endDate"))})
+    if "status" in update_dict and update_dict["status"] != "cancelled":
+        update_dict["status"] = "upcoming"
     update_dict["updatedAt"] = get_current_timestamp()
-    
-    await db.events.update_one(
-        {"_id": str_to_object_id(event_id)},
-        {"$set": update_dict}
-    )
-    
-    return await get_event_by_id(db, event_id)
+    ops: Dict = {"$set": update_dict}
+    if unset:
+        ops["$unset"] = unset
+    await db.events.update_one({"_id": eid}, ops)
+    return await get_event_by_id(db, eid)
 
-async def delete_event(db: AsyncIOMotorDatabase, event_id: str) -> bool:
-    result = await db.events.delete_one({"_id": str_to_object_id(event_id)})
+
+async def delete_event(db, event_id: str) -> bool:
+    eid = clean_id(event_id)
+    if not eid:
+        return False
+    result = await db.events.delete_one({"_id": eid})
+    if result.deleted_count:
+        await db.attendance_records.delete_many({"eventId": eid})
     return result.deleted_count > 0
 
-async def rsvp_to_event(db: AsyncIOMotorDatabase, event_id: str, person_id: str) -> Optional[Dict]:
-    person_obj_id = ObjectId(person_id)
-    result = await db.events.update_one(
-        {"_id": str_to_object_id(event_id), "attendeeIds": {"$ne": person_obj_id}},
-        {
-            "$addToSet": {"attendeeIds": person_obj_id},
-            "$inc": {"attendeeCount": 1},
-            "$set": {"updatedAt": get_current_timestamp()}
-        }
-    )
-    
-    if result.matched_count == 0:
-        event = await get_event_by_id(db, event_id)
-        if event:
-            attendee_ids = [str(aid) for aid in event.get("attendeeIds", [])]
-            if person_id in attendee_ids:
-                return event
-        return None
-    
-    return await get_event_by_id(db, event_id)
 
-async def cancel_rsvp(db: AsyncIOMotorDatabase, event_id: str, person_id: str) -> Optional[Dict]:
-    person_obj_id = ObjectId(person_id)
+async def _sync_count(db, eid: str) -> None:
+    fresh = await db.events.find_one({"_id": eid})
+    if fresh:
+        await db.events.update_one({"_id": eid}, {"$set": {"attendeeCount": len(fresh.get("attendeeIds") or [])}})
+
+
+async def rsvp_to_event(db, event_id: str, person_id: str) -> Dict:
+    eid = clean_id(event_id)
+    event = await db.events.find_one({"_id": eid}) if eid else None
+    if not event:
+        raise LookupError("Event not found")
+    current = serialize_event(event)
+    if current["status"] in ("completed", "cancelled"):
+        raise ValueError("RSVP is closed for this event")
+    attendees = list(event.get("attendeeIds") or [])
+    if person_id in attendees:
+        return current
+    capacity = event.get("capacity")
+    if capacity and len(attendees) >= capacity:
+        raise ValueError("This event is full")
     await db.events.update_one(
-        {"_id": str_to_object_id(event_id)},
-        {
-            "$pull": {"attendeeIds": person_obj_id},
-            "$inc": {"attendeeCount": -1},
-            "$set": {"updatedAt": get_current_timestamp()}
-        }
+        {"_id": eid, "attendeeIds": {"$ne": person_id}},
+        {"$addToSet": {"attendeeIds": person_id}, "$set": {"updatedAt": get_current_timestamp()}},
     )
-    
-    return await get_event_by_id(db, event_id)
+    await _sync_count(db, eid)
+    return await get_event_by_id(db, eid)
 
+
+async def cancel_rsvp(db, event_id: str, person_id: str) -> Optional[Dict]:
+    eid = clean_id(event_id)
+    event = await db.events.find_one({"_id": eid}) if eid else None
+    if not event:
+        return None
+    if person_id in (event.get("attendeeIds") or []):
+        await db.events.update_one({"_id": eid}, {"$pull": {"attendeeIds": person_id}, "$set": {"updatedAt": get_current_timestamp()}})
+        await _sync_count(db, eid)
+    return await get_event_by_id(db, eid)

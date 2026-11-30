@@ -25,3 +25,16 @@ def ist_calendar_month_start_utc_naive() -> datetime:
     ist_now = datetime.now(IST)
     start_ist = ist_now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     return start_ist.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def days_until_next_annual_occurrence(event_date: date, today: date) -> int:
+    try:
+        next_occurrence = event_date.replace(year=today.year)
+    except ValueError:
+        next_occurrence = date(today.year, 2, 28)
+    if next_occurrence < today:
+        try:
+            next_occurrence = event_date.replace(year=today.year + 1)
+        except ValueError:
+            next_occurrence = date(today.year + 1, 2, 28)
+    return (next_occurrence - today).days
