@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoHorizontalScroll } from "./helpers";
+import { MEMBER, enterCode, expectNoHorizontalScroll, readDevCode, requestCodeOnPage } from "./helpers";
 
 test.describe("public pages", () => {
   test("TC-PUB-01 landing shows the three portals and service times @mobile", async ({ page }) => {
@@ -49,12 +49,22 @@ test.describe("public pages", () => {
     await expect(page).toHaveURL(/\/$/);
   });
 
-  test("TC-PUB-06 wrong password shows a clear error", async ({ page }) => {
+  test("TC-PUB-06 wrong one-time code shows a clear error and no password field exists", async ({ page }) => {
     await page.goto("/user/login");
-    await page.getByLabel("Mobile or email").fill("9000000001");
-    await page.getByLabel("Password").fill("definitely-wrong");
+    await expect(page.getByLabel("Password")).toHaveCount(0);
+    await requestCodeOnPage(page, "user", MEMBER.mobile);
+    const real = await readDevCode(page, MEMBER.mobile);
+    await enterCode(page, real === "000000" ? "111111" : "000000");
+    await expect(page.getByRole("alert")).toContainText(/Incorrect code/);
+    await expect(page).toHaveURL(/\/user\/login/);
+  });
+
+  test("TC-PUB-09 invalid identifier is caught before sending a code", async ({ page }) => {
+    await page.goto("/admin/login");
+    await page.getByLabel("Mobile or email").fill("12345");
     await page.locator("form button[type=submit]:visible").click();
-    await expect(page.getByRole("alert")).toContainText(/Invalid mobile number or password/);
+    await expect(page.getByText("Enter a valid mobile number or email")).toBeVisible();
+    await expect(page.getByLabel("One-time code")).toHaveCount(0);
   });
 
   test("TC-PUB-07 web app manifest and service worker are served", async ({ page, request }) => {

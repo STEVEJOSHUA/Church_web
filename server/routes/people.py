@@ -1,12 +1,9 @@
-from pathlib import Path
 from typing import List, Optional
-from urllib.parse import urlparse
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import FileResponse
-from pydantic import Field
+from fastapi.responses import Response
 
-from config.settings import settings
 from schemas.person import PersonCreate, PersonUpdate
 from schemas.user import PortalAccountRequest
 from services.person_service import (
@@ -18,6 +15,8 @@ from services.person_service import (
     get_person_by_id,
     update_person,
 )
+from services.storage import read as read_stored_file
+from services.storage import suffix_of
 from services.user_service import get_user_by_person_id, upsert_member_account
 from utils.dependencies import current_user_has_permission, get_current_user, get_db, require_admin_or_permissions
 from utils.helpers import prepare_paginated_response, prepare_response
@@ -25,11 +24,10 @@ from utils.helpers import prepare_paginated_response, prepare_response
 router = APIRouter()
 
 MEMBER_EDITABLE_FIELDS = frozenset({"firstName", "lastName", "middleName", "nickName", "email", "phone", "mobilePhone", "address", "avatar"})
-PRIVATE_PREFIX = "private://"
 
 
 class PersonCreateRequest(PersonCreate):
-    portalPassword: Optional[str] = Field(None, min_length=8, max_length=200)
+    portalAccess: bool = False
 
 
 def _can_read_all(user: dict) -> bool:
@@ -56,20 +54,6 @@ async def _assert_can_view(db, current_user: dict, person: dict) -> None:
     own = await get_person_by_id(db, own_id)
     if not own or not own.get("householdId") or own.get("householdId") != person.get("householdId"):
         raise HTTPException(status_code=403, detail="Access denied")
-
-
-def certificate_path(reference: Optional[str]) -> Optional[Path]:
-    if not reference:
-        return None
-    if reference.startswith(PRIVATE_PREFIX):
-        name = reference[len(PRIVATE_PREFIX):]
-        root = Path(settings.PRIVATE_UPLOAD_DIR)
-    else:
-        name = Path(urlparse(reference).path or reference).name
-        root = Path(settings.UPLOAD_DIR)
-    if not name or "/" in name or "\\" in name or ".." in name:
-        return None
-    return root / name
 
 
 @router.get("", response_model=dict)
@@ -139,29 +123,32 @@ async def download_baptism_certificate(person_id: str, db=Depends(get_db), curre
         raise HTTPException(status_code=404, detail="Person not found")
     if not (current_user.get("admin") or current_user_has_permission(current_user, "people:read")) and person["id"] != current_user.get("personId"):
         raise HTTPException(status_code=403, detail="Access denied")
-    file_path = certificate_path(person.get("baptismCertificate"))
-    if not file_path or not file_path.is_file():
+    reference = person.get("baptismCertificate")
+    data = await read_stored_file(reference)
+    if data is None:
         raise HTTPException(status_code=404, detail="Baptism certificate not available")
-    suffix = file_path.suffix.lower()
+    suffix = suffix_of(reference)
     media = {".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}.get(suffix, "application/octet-stream")
-    return FileResponse(file_path, media_type=media, filename=f"baptism-certificate-{person['firstName']}-{person['lastName']}{suffix}".replace(" ", "-"))
+    filename = f"baptism-certificate-{person['firstName']}-{person['lastName']}{suffix}".replace(" ", "-")
+    disposition = f"attachment; filename=\"baptism-certificate{suffix}\"; filename*=UTF-8''{quote(filename)}"
+    return Response(content=data, media_type=media, headers={"Content-Disposition": disposition, "Cache-Control": "private, no-store"})
 
 
 @router.post("", response_model=dict)
 async def create_person_endpoint(body: PersonCreateRequest, db=Depends(get_db), current_user: dict = Depends(require_admin_or_permissions("people:write"))):
     if await email_in_use(db, body.email):
         raise HTTPException(status_code=400, detail="A person with this email already exists")
-    portal_password = body.portalPassword
-    if portal_password and not current_user.get("admin"):
+    portal_access = body.portalAccess
+    if portal_access and not current_user.get("admin"):
         raise HTTPException(status_code=403, detail="Only administrators can create login accounts")
-    person_data = PersonCreate(**body.model_dump(exclude={"portalPassword"}))
+    person_data = PersonCreate(**body.model_dump(exclude={"portalAccess"}))
     try:
         person = await create_person(db, person_data, current_user["_id"])
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    if portal_password:
+    if portal_access:
         try:
-            account = await upsert_member_account(db, person["id"], portal_password)
+            account = await upsert_member_account(db, person["id"])
         except ValueError as e:
             await delete_person(db, person["id"])
             raise HTTPException(status_code=400, detail=f"Login account could not be created: {e}")
@@ -197,7 +184,7 @@ async def upsert_portal_account(person_id: str, body: PortalAccountRequest, db=D
     if not person:
         raise HTTPException(status_code=404, detail="Person not found")
     try:
-        account = await upsert_member_account(db, person["id"], body.password, body.mobile)
+        account = await upsert_member_account(db, person["id"], body.mobile)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return prepare_response(account, "Login account saved" if account else "No login account to update")

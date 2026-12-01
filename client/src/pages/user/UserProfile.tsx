@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Save, Download } from "lucide-react";
+import { Save, Download, ShieldCheck } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { QueryState } from "@/components/QueryState";
 import { FormSkeleton } from "@/components/PageSkeletons";
 import { SectionShell } from "@/components/section/SectionShell";
-import { ChangePasswordForm, DeviceCard } from "@/components/AppControls";
+import { DeviceCard } from "@/components/AppControls";
 
 export default function UserProfile() {
   const { user } = useAuth();
@@ -311,10 +311,16 @@ export default function UserProfile() {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle className="font-display text-xl">Change password</CardTitle>
+            <CardTitle className="font-display text-xl">How you sign in</CardTitle>
           </CardHeader>
-          <CardContent>
-            <ChangePasswordForm />
+          <CardContent className="space-y-3 text-sm text-muted-foreground">
+            <div className="flex items-start gap-3">
+              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+              <p>
+                There is no password to remember. Each time you sign in we send a one-time code to your mobile number, or to your email if you choose.
+              </p>
+            </div>
+            <p>Keep your email address above up to date so you can always receive your code. Never share a code with anyone, including church staff.</p>
           </CardContent>
         </Card>
       </div>

@@ -17,22 +17,12 @@ export interface LoginResponse {
 }
 
 export const authAPI = {
-  adminLogin: async (mobile: string, password: string): Promise<LoginResponse> => {
-    return apiClient.post(API_ENDPOINTS.AUTH.ADMIN_LOGIN, { mobile, password });
+  requestCode: async (portal: string, identifier: string, channel?: "sms" | "email"): Promise<{ success: boolean; message: string; data?: { message: string; smsEnabled?: boolean } }> => {
+    return apiClient.post(API_ENDPOINTS.AUTH.OTP_REQUEST(portal), channel ? { identifier, channel } : { identifier });
   },
 
-  userLogin: async (mobile: string, password: string): Promise<LoginResponse> => {
-    return apiClient.post(API_ENDPOINTS.AUTH.USER_LOGIN, { mobile, password });
-  },
-
-  volunteerLogin: async (mobile: string, password: string): Promise<LoginResponse> => {
-    return apiClient.post(API_ENDPOINTS.AUTH.VOLUNTEER_LOGIN, { mobile, password });
-  },
-
-  changePassword: async (currentPassword: string, newPassword: string): Promise<void> => {
-    const res: LoginResponse = await apiClient.post("/auth/change-password", { currentPassword, newPassword });
-    localStorage.setItem("access_token", res.data.access_token);
-    localStorage.setItem("refresh_token", res.data.refresh_token);
+  verifyCode: async (portal: string, identifier: string, code: string): Promise<LoginResponse> => {
+    return apiClient.post(API_ENDPOINTS.AUTH.OTP_VERIFY(portal), { identifier, code });
   },
 
   refreshToken: async (refreshToken: string): Promise<LoginResponse> => {

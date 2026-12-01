@@ -73,7 +73,7 @@ For S3 + CloudFront: set the error document / 403 and 404 responses to `/index.h
 1. Open the site and choose **Church Office**.
 2. Sign in with the administrator created by `server/create_admin.py`.
 3. **Settings → Church Information**: church name, contact details, service times.
-4. **People**: add members. Fill *Member portal password* to give someone a login (they sign in with their mobile number).
+4. **People**: add members. Tick *Allow sign-in to the member portal* to give someone a login (they sign in with a one-time code sent to their mobile or email).
 5. **Volunteers**: pick a person and tick the areas they may view or manage.
 
 ## Branding and legal pages
@@ -90,4 +90,4 @@ npm test             # unit tests (Vitest)
 npm run test:e2e     # end-to-end browser tests (Playwright) – see ../TEST_CASES.md
 ```
 
-End-to-end tests need the API and this app running with demo data and `E2E_ADMIN_PASSWORD` set.
+End-to-end tests need the API (in development mode with `OTP_DELIVERY_MODE=console`) and this app running with demo data; see `../TEST_CASES.md`.

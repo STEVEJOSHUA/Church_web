@@ -1,0 +1,528 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Church portal - website on Amplify Hosting (or S3 + CloudFront), API Gateway + Lambda API, DynamoDB data, S3 uploads.
+
+Parameters:
+  HostingMode:
+    Type: String
+    AllowedValues: [amplify, cloudfront]
+    Default: amplify
+  TablePrefix:
+    Type: String
+    Default: church_
+  ChurchName:
+    Type: String
+  JwtSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+  OriginSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+  VapidPublicKey:
+    Type: String
+    Default: ""
+  VapidPrivateKey:
+    Type: String
+    NoEcho: true
+    Default: ""
+  VapidSubject:
+    Type: String
+    Default: "mailto:admin@example.com"
+  SesFromEmail:
+    Type: String
+    Default: ""
+  OtpSmsEnabled:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "false"
+  SmsSenderId:
+    Type: String
+    Default: ""
+  SmsEntityId:
+    Type: String
+    Default: ""
+  SmsTemplateId:
+    Type: String
+    Default: ""
+  TrustedProxyHops:
+    Type: Number
+    Default: 0
+
+Conditions:
+  UseCloudFront: !Equals [!Ref HostingMode, cloudfront]
+  UseAmplify: !Equals [!Ref HostingMode, amplify]
+
+Resources:
+  UsersTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${TablePrefix}users"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: _id, AttributeType: S }]
+      KeySchema: [{ AttributeName: _id, KeyType: HASH }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+  PeopleTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${TablePrefix}people"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: _id, AttributeType: S }]
+      KeySchema: [{ AttributeName: _id, KeyType: HASH }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+  HouseholdsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${TablePrefix}households"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: _id, AttributeType: S }]
+      KeySchema: [{ AttributeName: _id, KeyType: HASH }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+  GroupsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${TablePrefix}groups"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: _id, AttributeType: S }]
+      KeySchema: [{ AttributeName: _id, KeyType: HASH }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+  EventsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${TablePrefix}events"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: _id, AttributeType: S }]
+      KeySchema: [{ AttributeName: _id, KeyType: HASH }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+  AttendanceTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${TablePrefix}attendance_records"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: _id, AttributeType: S }]
+      KeySchema: [{ AttributeName: _id, KeyType: HASH }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+  TasksTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${TablePrefix}tasks"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: _id, AttributeType: S }]
+      KeySchema: [{ AttributeName: _id, KeyType: HASH }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+  AnnouncementsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${TablePrefix}announcements"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: _id, AttributeType: S }]
+      KeySchema: [{ AttributeName: _id, KeyType: HASH }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+  BlessingsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${TablePrefix}blessing_requests"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: _id, AttributeType: S }]
+      KeySchema: [{ AttributeName: _id, KeyType: HASH }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+  SettingsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${TablePrefix}settings"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: _id, AttributeType: S }]
+      KeySchema: [{ AttributeName: _id, KeyType: HASH }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+  AreasTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${TablePrefix}areas"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: _id, AttributeType: S }]
+      KeySchema: [{ AttributeName: _id, KeyType: HASH }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+  PushSubscriptionsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${TablePrefix}push_subscriptions"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: _id, AttributeType: S }]
+      KeySchema: [{ AttributeName: _id, KeyType: HASH }]
+  AuthCodesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${TablePrefix}auth_codes"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: _id, AttributeType: S }]
+      KeySchema: [{ AttributeName: _id, KeyType: HASH }]
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+
+  WebBucket:
+    Type: AWS::S3::Bucket
+    Condition: UseCloudFront
+    Properties:
+      BucketName: !Sub "church-web-${AWS::AccountId}-${AWS::Region}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }]
+
+  DataBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "church-data-${AWS::AccountId}-${AWS::Region}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }]
+      VersioningConfiguration: { Status: Enabled }
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-versions
+            Status: Enabled
+            NoncurrentVersionExpiration: { NoncurrentDays: 30 }
+
+  ApiRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: church-api
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:Scan, dynamodb:Query, dynamodb:UpdateItem, dynamodb:DescribeTable]
+                Resource: !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TablePrefix}*"
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub "${DataBucket.Arn}/*"
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: "*"
+              - Effect: Allow
+                Action: [ses:SendEmail, ses:SendRawEmail]
+                Resource: !Sub "arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/*"
+
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/church-api
+      RetentionInDays: 30
+
+  ApiFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: ApiLogGroup
+    Properties:
+      FunctionName: church-api
+      Runtime: python3.12
+      Architectures: [arm64]
+      Handler: lambda_handler.handler
+      MemorySize: 1024
+      Timeout: 29
+      Role: !GetAtt ApiRole.Arn
+      Code:
+        ZipFile: |
+          def handler(event, context):
+              return {"statusCode": 503, "body": "Deploying"}
+      Environment:
+        Variables:
+          ENVIRONMENT: production
+          APP_NAME: !Ref ChurchName
+          DYNAMODB_TABLE_PREFIX: !Ref TablePrefix
+          DYNAMODB_AUTO_CREATE_TABLES: "false"
+          JWT_SECRET_KEY: !Ref JwtSecret
+          ORIGIN_VERIFY_SECRET: !If [UseCloudFront, !Ref OriginSecret, ""]
+          STORAGE_BACKEND: s3
+          S3_BUCKET: !Ref DataBucket
+          PUBLIC_BASE_URL: "/"
+          MAX_UPLOAD_BYTES: "4194304"
+          MAX_DOCUMENT_BYTES: "4194304"
+          MAX_REQUEST_SIZE: "6000000"
+          VAPID_PUBLIC_KEY: !Ref VapidPublicKey
+          VAPID_PRIVATE_KEY: !Ref VapidPrivateKey
+          VAPID_SUBJECT: !Ref VapidSubject
+          OTP_DELIVERY_MODE: aws
+          OTP_CHURCH_NAME: !Ref ChurchName
+          OTP_EMAIL_ENABLED: "true"
+          OTP_SMS_ENABLED: !Ref OtpSmsEnabled
+          SES_FROM_EMAIL: !Ref SesFromEmail
+          SMS_SENDER_ID: !Ref SmsSenderId
+          SMS_ENTITY_ID: !Ref SmsEntityId
+          SMS_TEMPLATE_ID: !Ref SmsTemplateId
+          TRUSTED_PROXY_HOPS: !Ref TrustedProxyHops
+          OTP_MAX_REQUESTS_PER_IP_PER_HOUR: !If [UseAmplify, "300", "30"]
+
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: church-api
+      ProtocolType: HTTP
+
+  HttpApiIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt ApiFunction.Arn
+      PayloadFormatVersion: "2.0"
+      TimeoutInMillis: 29000
+
+  HttpApiRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "$default"
+      Target: !Sub "integrations/${HttpApiIntegration}"
+
+  HttpApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: "$default"
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 100
+        ThrottlingRateLimit: 50
+
+  HttpApiInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApiFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*"
+
+  OriginAccessControl:
+    Condition: UseCloudFront
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "church-oac-${AWS::Region}"
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  SpaRewriteFunction:
+    Condition: UseCloudFront
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: church-spa-rewrite
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Serve index.html for client-side routes
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          var uri = request.uri;
+          var last = uri.substring(uri.lastIndexOf('/') + 1);
+          if (last.indexOf('.') === -1) {
+            request.uri = '/index.html';
+          }
+          return request;
+        }
+
+  Distribution:
+    Condition: UseCloudFront
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: Church portal
+        Enabled: true
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_200
+        DefaultRootObject: index.html
+        Origins:
+          - Id: web
+            DomainName: !GetAtt WebBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt OriginAccessControl.Id
+            S3OriginConfig: { OriginAccessIdentity: "" }
+          - Id: data
+            DomainName: !GetAtt DataBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt OriginAccessControl.Id
+            S3OriginConfig: { OriginAccessIdentity: "" }
+          - Id: api
+            DomainName: !Sub "${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+            OriginCustomHeaders:
+              - HeaderName: X-Origin-Verify
+                HeaderValue: !Ref OriginSecret
+        DefaultCacheBehavior:
+          TargetOriginId: web
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          AllowedMethods: [GET, HEAD, OPTIONS]
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN: !GetAtt SpaRewriteFunction.FunctionMetadata.FunctionARN
+        CacheBehaviors:
+          - PathPattern: /api/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+          - PathPattern: /uploads/*
+            TargetOriginId: data
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD]
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+
+  WebBucketPolicy:
+    Condition: UseCloudFront
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref WebBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub "${WebBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
+
+  DataBucketPolicy:
+    Condition: UseCloudFront
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DataBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub "${DataBucket.Arn}/uploads/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
+
+  AmplifyApp:
+    Type: AWS::Amplify::App
+    Condition: UseAmplify
+    Properties:
+      Name: church-portal
+      Platform: WEB
+      CustomRules:
+        - Source: /api/<*>
+          Target: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/api/<*>"
+          Status: "200"
+        - Source: /uploads/<*>
+          Target: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/uploads/<*>"
+          Status: "200"
+        - Source: "</^[^.]+$|\\.(?!(css|gif|ico|jpg|jpeg|js|png|txt|svg|woff|woff2|ttf|map|json|webp|webmanifest|xml)$)([^.]+$)/>"
+          Target: /index.html
+          Status: "200"
+      CustomHeaders: |
+        customHeaders:
+          - pattern: '**/*'
+            headers:
+              - key: Strict-Transport-Security
+                value: max-age=31536000; includeSubDomains
+              - key: X-Content-Type-Options
+                value: nosniff
+              - key: X-Frame-Options
+                value: DENY
+              - key: Referrer-Policy
+                value: strict-origin-when-cross-origin
+          - pattern: '/assets/**'
+            headers:
+              - key: Cache-Control
+                value: public, max-age=31536000, immutable
+          - pattern: '/sw.js'
+            headers:
+              - key: Cache-Control
+                value: no-cache
+          - pattern: '/index.html'
+            headers:
+              - key: Cache-Control
+                value: no-cache
+
+  AmplifyBranch:
+    Type: AWS::Amplify::Branch
+    Condition: UseAmplify
+    Properties:
+      AppId: !GetAtt AmplifyApp.AppId
+      BranchName: main
+      Stage: PRODUCTION
+      EnableAutoBuild: false
+
+Outputs:
+  HostingMode:
+    Value: !Ref HostingMode
+  SiteUrl:
+    Value: !If [UseCloudFront, !Sub "https://${Distribution.DomainName}", !Sub "https://main.${AmplifyApp.DefaultDomain}"]
+  DistributionId:
+    Condition: UseCloudFront
+    Value: !Ref Distribution
+  WebBucketName:
+    Condition: UseCloudFront
+    Value: !Ref WebBucket
+  AmplifyAppId:
+    Condition: UseAmplify
+    Value: !GetAtt AmplifyApp.AppId
+  DataBucketName:
+    Value: !Ref DataBucket
+  FunctionName:
+    Value: !Ref ApiFunction
+  ApiEndpoint:
+    Value: !GetAtt HttpApi.ApiEndpoint

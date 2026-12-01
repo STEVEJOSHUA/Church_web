@@ -77,10 +77,20 @@ Legend: ✅ done and verified · ⚠️ known limitation · ⏳ to do
 - ✅ **Responsive:** 12 screen sizes (320 px phone → 4K) × all pages: no overflow; content centred and capped at 1680 px on very wide screens
 - ✅ **Tests:** backend 27 → 48, frontend unit 1 placeholder → 11 real, new end-to-end suite 37 tests; catalogue in `TEST_CASES.md`
 
+## Round 3 – serverless AWS deployment and password-free sign-in (1 Dec 2026)
+- ✅ **Hosting:** CloudFront + S3 (website), API Gateway + Lambda (API), DynamoDB (data, kept), S3 (uploads) in Mumbai; one HTTPS URL; infrastructure as code in `infra/` (`church-stack.yaml`, `deploy.py`, `README.md`)
+- ✅ **OTP-only sign-in** on all three portals: 6-digit code by SMS (Amazon SNS, DLT-ready) with email fallback (Amazon SES); 5-minute expiry, 5 wrong tries, 60 s resend wait, 5 codes/hour, per-network limit; same response for unknown accounts (no membership leaks); codes stored only as HMAC hashes
+- ✅ Passwords removed everywhere (sign-in, People form, Volunteers, Settings, profile, import template, legal pages); admins create logins with an "Allow sign-in" switch; Settings accounts gained an email field for codes
+- ✅ Emergency sign-in script `server/scripts/issue_login_code.py`; API rejects requests that bypass CloudFront (origin secret header)
+- ✅ Fixed: Lambda temporary credentials (session token) are now passed to every AWS client; wrong-code errors no longer show "Session expired"
+- ✅ **Tests:** backend 48 → 57, frontend unit 11, end-to-end 37 → 38 – all passing
+
 ## Known limitations
+- ⚠️ **SMS codes are off** until the church's DLT registration is done and AWS raises the account's SMS limit (support case). Until then codes go by email, so every person who should sign in needs an email on file.
+- ⚠️ **SES sandbox:** until AWS grants production access, email codes only reach verified addresses.
+- ⚠️ Uploads are capped at 4 MB on Lambda (request size limit).
 - ⚠️ A volunteer signs in through the volunteer portal only; their personal member pages (own RSVPs, prayer requests) need a separate member account. Kept from the original design to avoid exposing staff permissions inside member pages.
 - ⚠️ Lists are read with full-table scans – ideal for a church (hundreds to a few thousand people); revisit with DynamoDB indexes above ~20k people.
-- ⚠️ Login throttling is per process: run one uvicorn worker (as documented).
 - ⚠️ iPhone push requires iOS 16.4+ and the app added to the Home Screen first (Apple restriction).
 - ⚠️ Legal page text is a well-structured template for a church in India; the church should have it reviewed by its legal adviser.
 - ⚠️ Astraalis AI logo is a placeholder until the real file replaces `client/public/astraalis-logo.svg`.

@@ -1,11 +1,16 @@
-from typing import List, Optional
+from typing import List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field
 
 
-class LoginRequest(BaseModel):
-    mobile: str = Field(..., min_length=3, max_length=120)
-    password: str = Field(..., min_length=1, max_length=200)
+class OtpRequest(BaseModel):
+    identifier: str = Field(..., min_length=3, max_length=120, validation_alias=AliasChoices("identifier", "mobile"))
+    channel: Optional[Literal["sms", "email"]] = None
+
+
+class OtpVerifyRequest(BaseModel):
+    identifier: str = Field(..., min_length=3, max_length=120, validation_alias=AliasChoices("identifier", "mobile"))
+    code: str = Field(..., min_length=4, max_length=12)
 
 
 class TokenResponse(BaseModel):
@@ -21,8 +26,3 @@ class TokenResponse(BaseModel):
 
 class RefreshTokenRequest(BaseModel):
     refreshToken: str
-
-
-class ChangePasswordRequest(BaseModel):
-    currentPassword: str = Field(..., min_length=1, max_length=200)
-    newPassword: str = Field(..., min_length=8, max_length=200)

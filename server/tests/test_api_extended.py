@@ -2,7 +2,7 @@ from datetime import timedelta
 
 import pytest
 
-from test_api import ADMIN_MOBILE, ADMIN_PASSWORD, TODAY, admin, client, event_payload, login, make_member, person_payload
+from test_api import ADMIN_MOBILE, TODAY, admin, client, event_payload, login, make_member, otp_login, person_payload
 
 assert client and admin
 
@@ -36,7 +36,7 @@ def test_member_is_refused_on_every_admin_endpoint(client, admin):
 
 def test_invalid_and_refresh_tokens(client, admin):
     assert client.get("/api/users/me", headers={"Authorization": "Bearer not-a-token"}).status_code == 401
-    r = client.post("/api/auth/admin/login", json={"mobile": ADMIN_MOBILE, "password": ADMIN_PASSWORD}).json()["data"]
+    r = otp_login(client, ADMIN_MOBILE).json()["data"]
     assert client.get("/api/users/me", headers={"Authorization": f"Bearer {r['refresh_token']}"}).status_code == 401
     refreshed = client.post("/api/auth/refresh", json={"refreshToken": r["refresh_token"]})
     assert refreshed.status_code == 200
@@ -45,18 +45,20 @@ def test_invalid_and_refresh_tokens(client, admin):
     assert client.post("/api/auth/logout").status_code == 200
 
 
-def test_refresh_token_revoked_after_password_change(client, admin):
+def test_refresh_token_revoked_after_role_change(client, admin):
     mary, _ = make_member(client, admin)
-    r = client.post("/api/auth/user/login", json={"mobile": "9111111111", "password": "MemberPass@1"}).json()["data"]
-    client.put(f"/api/people/{mary['id']}/portal-account", json={"password": "Changed@123"}, headers=admin)
+    r = otp_login(client, "9111111111", "user").json()["data"]
+    users = client.get("/api/users", headers=admin).json()["data"]
+    uid = next(u["id"] for u in users if u["personId"] == mary["id"])
+    client.put(f"/api/users/{uid}", json={"permissions": ["tasks:read"]}, headers=admin)
     assert client.post("/api/auth/refresh", json={"refreshToken": r["refresh_token"]}).status_code == 401
-    login(client, "9111111111", "Changed@123", "user")
+    login(client, "9111111111", "volunteer")
 
 
 def test_login_by_email_and_wrong_portal_messages(client, admin):
     make_member(client, admin)
-    assert client.post("/api/auth/user/login", json={"mobile": "MARY@example.com", "password": "MemberPass@1"}).status_code == 200
-    r = client.post("/api/auth/volunteer/login", json={"mobile": "9111111111", "password": "MemberPass@1"})
+    assert otp_login(client, "MARY@example.com", "user").status_code == 200
+    r = otp_login(client, "9111111111", "volunteer")
     assert r.status_code == 403 and "Member sign-in" in r.json()["detail"]
 
 
@@ -171,20 +173,20 @@ def test_image_upload_and_member_profile_photo(client, admin):
 
 def test_user_management_rules(client, admin):
     p = client.post("/api/people", json=person_payload("Link", "Me", "link@example.com", "9777777777"), headers=admin).json()["data"]
-    assert client.post("/api/users", json={"mobile": "9777777777", "password": "Member@123"}, headers=admin).status_code == 400
-    u = client.post("/api/users", json={"mobile": "9777777777", "password": "Member@123", "personId": p["id"]}, headers=admin).json()["data"]
+    assert client.post("/api/users", json={"mobile": "9777777777"}, headers=admin).status_code == 400
+    u = client.post("/api/users", json={"mobile": "9777777777", "personId": p["id"]}, headers=admin).json()["data"]
     assert u["role"] == "member" and u["firstName"] == "Link"
-    assert client.post("/api/users", json={"mobile": "9777777777", "password": "Member@123", "personId": p["id"]}, headers=admin).status_code == 400
-    assert client.post("/api/users", json={"mobile": "9888888888", "password": "Member@123", "personId": p["id"]}, headers=admin).status_code == 400
+    assert client.post("/api/users", json={"mobile": "9777777777", "personId": p["id"]}, headers=admin).status_code == 400
+    assert client.post("/api/users", json={"mobile": "9888888888", "personId": p["id"]}, headers=admin).status_code == 400
     promoted = client.put(f"/api/users/{u['id']}", json={"permissions": ["tasks:write"]}, headers=admin).json()["data"]
     assert promoted["role"] == "volunteer"
     assert client.delete(f"/api/users/{u['id']}", headers=admin).status_code == 200
-    assert client.post("/api/auth/volunteer/login", json={"mobile": "9777777777", "password": "Member@123"}).status_code == 401
+    assert otp_login(client, "9777777777", "volunteer").status_code == 401
 
 
 def test_last_admin_cannot_be_removed_by_another_admin(client, admin):
-    second = client.post("/api/users", json={"mobile": "9222222222", "password": "LongEnough1", "admin": True, "firstName": "Two", "lastName": "Admin"}, headers=admin).json()["data"]
-    second_auth = login(client, "9222222222", "LongEnough1")
+    second = client.post("/api/users", json={"mobile": "9222222222", "admin": True, "firstName": "Two", "lastName": "Admin"}, headers=admin).json()["data"]
+    second_auth = login(client, "9222222222")
     me = client.get("/api/users/me", headers=admin).json()["data"]
     assert client.put(f"/api/users/{me['id']}", json={"isActive": False}, headers=second_auth).status_code == 200
     assert client.put(f"/api/users/{second['id']}", json={"admin": False}, headers=second_auth).status_code == 400
@@ -218,7 +220,7 @@ def test_event_validation(client, admin, payload, status):
 
 def test_request_size_limit_and_health(client):
     big = "x" * (13 * 1024 * 1024)
-    r = client.post("/api/auth/admin/login", content=big, headers={"Content-Type": "application/json"})
+    r = client.post("/api/auth/admin/otp/request", content=big, headers={"Content-Type": "application/json"})
     assert r.status_code == 413
     assert client.get("/api/health").json()["status"] == "healthy"
 

@@ -2,13 +2,14 @@ const rawBase = import.meta.env.VITE_API_BASE_URL || "http://localhost:8050/api"
 
 export const API_BASE_URL = rawBase;
 
-export const API_ORIGIN = rawBase.replace(/\/?api\/?$/, "").replace(/\/$/, "") || "http://localhost:8050";
+const strippedOrigin = rawBase.replace(/\/?api\/?$/, "").replace(/\/$/, "");
+
+export const API_ORIGIN = strippedOrigin || (typeof window !== "undefined" ? window.location.origin : "");
 
 export const API_ENDPOINTS = {
   AUTH: {
-    ADMIN_LOGIN: "/auth/admin/login",
-    USER_LOGIN: "/auth/user/login",
-    VOLUNTEER_LOGIN: "/auth/volunteer/login",
+    OTP_REQUEST: (portal: string) => `/auth/${portal}/otp/request`,
+    OTP_VERIFY: (portal: string) => `/auth/${portal}/otp/verify`,
     REFRESH: "/auth/refresh",
     LOGOUT: "/auth/logout",
   },

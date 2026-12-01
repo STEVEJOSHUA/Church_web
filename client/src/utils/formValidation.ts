@@ -101,7 +101,6 @@ export const personPayloadSchema = z
     }
   });
 
-export const portalPasswordSchema = z.string().trim().min(8, "Portal password must be at least 8 characters");
 
 export const groupFormPayloadSchema = z.object({
   name: z.string().trim().min(1, "Group name is required"),
@@ -179,7 +178,11 @@ export const serviceTimesArraySchema = z.array(serviceTimeRowSchema);
 export const adminUserCreateSchema = z
   .object({
     mobile: z.string().trim().min(10, "Valid mobile number is required"),
-    password: z.string().min(8, "Password must be at least 8 characters"),
+    email: z
+      .string()
+      .trim()
+      .optional()
+      .refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "Enter a valid email or leave it blank"),
     firstName: z.string().trim().min(1, "First name is required"),
     lastName: z.string().trim().min(1, "Last name is required"),
     admin: z.boolean(),
@@ -214,7 +217,11 @@ export const adminUserUpdateSchema = z
     permissions: z.array(z.string()).optional(),
     personId: z.string(),
     isActive: z.boolean(),
-    password: z.string(),
+    email: z
+      .string()
+      .trim()
+      .optional()
+      .refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "Enter a valid email or leave it blank"),
   })
   .superRefine((val, ctx) => {
     if (val.admin && val.volunteer) {
@@ -231,16 +238,7 @@ export const adminUserUpdateSchema = z
         path: ["personId"],
       });
     }
-  })
-  .superRefine((val, ctx) => {
-  if (val.password.trim() !== "" && val.password.length < 8) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "New password must be at least 8 characters",
-      path: ["password"],
-    });
-  }
-});
+  });
 
 export const userProfileUpdateSchema = z.object({
   firstName: z.string().trim().min(1, "First name is required"),
@@ -260,7 +258,7 @@ export const blessingReplySchema = z.object({
   adminReplyImageUrl: z.string().optional(),
 });
 
-export const loginFormSchema = z.object({
+export const loginIdentifierSchema = z.object({
   mobile: z
     .string()
     .trim()
@@ -271,5 +269,6 @@ export const loginFormSchema = z.object({
       }
       return value.replace(/\D/g, "").length >= 10;
     }, "Enter a valid mobile number or email"),
-  password: z.string().min(1, "Password is required"),
 });
+
+export const otpCodeSchema = z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code");

@@ -1,6 +1,5 @@
 from typing import Any, Dict, List, Optional
 
-from config.security import get_password_hash
 from utils.authz import normalize_permissions, user_doc_is_admin, user_doc_is_volunteer
 from utils.helpers import clean_id, get_current_timestamp
 
@@ -17,6 +16,7 @@ def serialize_user(doc: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     out["personId"] = clean_id(out.get("personId"))
     out.pop("passwordHash", None)
     out.pop("tokenVersion", None)
+    out["email"] = out.get("emailNormalized")
     out["admin"] = user_doc_is_admin(out)
     out["permissions"] = [] if out["admin"] else normalize_permissions(out.get("permissions"))
     out["volunteer"] = not out["admin"] and (len(out["permissions"]) > 0 or user_doc_is_volunteer(out))
@@ -63,16 +63,10 @@ async def _resolve_person(db, person_id: Optional[str]) -> Optional[Dict]:
     return person
 
 
-def _validate_password(password: str) -> None:
-    if len(password or "") < 8:
-        raise ValueError("Password must be at least 8 characters")
-
-
 async def create_user(db, data: Dict[str, Any]) -> Dict:
     normalized_mobile = normalize_mobile(data.get("mobile"))
     if len(normalized_mobile) < 10:
         raise ValueError("A valid mobile number (at least 10 digits) is required")
-    _validate_password(data.get("password", ""))
     person = await _resolve_person(db, data.get("personId"))
     pid = person["_id"] if person else None
     is_admin = bool(data.get("admin", False))
@@ -90,7 +84,6 @@ async def create_user(db, data: Dict[str, Any]) -> Dict:
     doc: Dict[str, Any] = {
         "mobile": data["mobile"],
         "mobileNormalized": normalized_mobile,
-        "passwordHash": get_password_hash(data["password"]),
         "admin": is_admin,
         "volunteer": is_volunteer,
         "permissions": permissions,
@@ -125,10 +118,6 @@ async def update_user(db, user_id: str, data: Dict[str, Any]) -> Optional[Dict]:
             raise ValueError("A valid mobile number (at least 10 digits) is required")
         update["mobile"] = data["mobile"]
         update["mobileNormalized"] = mobile_normalized
-    if data.get("password"):
-        _validate_password(data["password"])
-        update["passwordHash"] = get_password_hash(data["password"])
-        revoke = True
     final_admin = bool(data["admin"]) if data.get("admin") is not None else user_doc_is_admin(existing)
     final_perms = normalize_permissions(data["permissions"]) if data.get("permissions") is not None else normalize_permissions(existing.get("permissions"))
     if final_admin:
@@ -191,7 +180,7 @@ async def count_active_admins(db) -> int:
     return sum(1 for u in users if user_doc_is_admin(u))
 
 
-async def upsert_member_account(db, person_id: str, password: Optional[str], mobile: Optional[str] = None) -> Optional[Dict]:
+async def upsert_member_account(db, person_id: str, mobile: Optional[str] = None) -> Optional[Dict]:
     person = await _resolve_person(db, person_id)
     if not person:
         raise ValueError("Person not found")
@@ -199,16 +188,11 @@ async def upsert_member_account(db, person_id: str, password: Optional[str], mob
     existing = await db.users.find_one({"personId": person["_id"]})
     if existing:
         payload: Dict[str, Any] = {"mobile": login_mobile, "firstName": person.get("firstName"), "lastName": person.get("lastName")}
-        if password:
-            payload["password"] = password
         return await update_user(db, existing["_id"], payload)
-    if not password:
-        return None
     return await create_user(
         db,
         {
             "mobile": login_mobile,
-            "password": password,
             "admin": False,
             "permissions": [],
             "firstName": person.get("firstName"),

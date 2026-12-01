@@ -56,7 +56,7 @@ export default function Settings() {
   const [editingUser, setEditingUser] = useState<AppUser | null>(null);
   const [userForm, setUserForm] = useState({
     mobile: "",
-    password: "",
+    email: "",
     firstName: "",
     lastName: "",
     accountType: "member" as "admin" | "member",
@@ -145,7 +145,7 @@ export default function Settings() {
   const resetUserForm = () => {
     setUserForm({
       mobile: "",
-      password: "",
+      email: "",
       firstName: "",
       lastName: "",
       accountType: "member",
@@ -166,7 +166,7 @@ export default function Settings() {
     setUserFieldErrors({});
     setUserForm({
       mobile: u.mobile || "",
-      password: "",
+      email: u.email || "",
       firstName: u.firstName,
       lastName: u.lastName,
       accountType: u.admin ? "admin" : "member",
@@ -202,7 +202,7 @@ export default function Settings() {
     const isAdmin = userForm.accountType === "admin";
     const body = {
       mobile: digitsOnly(userForm.mobile) || userForm.mobile.trim(),
-      password: userForm.password,
+      email: userForm.email.trim() || undefined,
       admin: isAdmin,
       volunteer: false,
       permissions: [] as string[],
@@ -231,7 +231,7 @@ export default function Settings() {
       permissions: [] as string[],
       personId: userForm.personId,
       isActive: userForm.isActive,
-      password: userForm.password,
+      email: userForm.email.trim(),
     };
     const v = validateWithFields(adminUserUpdateSchema, validationPayload);
     if (v.ok === false) {
@@ -246,8 +246,8 @@ export default function Settings() {
       firstName: userForm.firstName.trim(),
       lastName: userForm.lastName.trim(),
       personId: isAdmin ? null : userForm.personId || null,
+      email: userForm.email.trim(),
     };
-    if (userForm.password.trim()) body.password = userForm.password;
     setUserFieldErrors({});
     userUpdateMutation.mutate({ id: editingUser.id, body });
   };
@@ -530,36 +530,22 @@ export default function Settings() {
                 <FieldError message={userFieldErrors.lastName} />
               </div>
             </div>
-            {!editingUser && (
-              <div>
-                <Label htmlFor="settings-password-8">Password</Label>
-                <Input id="settings-password-8"
-                  type="password"
-                  value={userForm.password}
-                  onChange={(e) => {
-                    setUserForm({ ...userForm, password: e.target.value });
-                    setUserFieldErrors((p) => withoutFieldErrors(p, "password"));
-                  }}
-                  className={cn(userFieldErrors.password && "border-destructive")}
-                />
-                <FieldError message={userFieldErrors.password} />
-              </div>
-            )}
-            {editingUser && (
-              <div>
-                <Label htmlFor="settings-new-password-optional-9">New password (optional)</Label>
-                <Input id="settings-new-password-optional-9"
-                  type="password"
-                  value={userForm.password}
-                  onChange={(e) => {
-                    setUserForm({ ...userForm, password: e.target.value });
-                    setUserFieldErrors((p) => withoutFieldErrors(p, "password"));
-                  }}
-                  className={cn(userFieldErrors.password && "border-destructive")}
-                />
-                <FieldError message={userFieldErrors.password} />
-              </div>
-            )}
+            <div>
+              <Label htmlFor="settings-email-8">Email for sign-in codes</Label>
+              <Input id="settings-email-8"
+                type="email"
+                autoComplete="off"
+                placeholder="Recommended, used when text messages are unavailable"
+                value={userForm.email}
+                onChange={(e) => {
+                  setUserForm({ ...userForm, email: e.target.value });
+                  setUserFieldErrors((p) => withoutFieldErrors(p, "email"));
+                }}
+                className={cn(userFieldErrors.email && "border-destructive")}
+              />
+              <FieldError message={userFieldErrors.email} />
+              <p className="mt-1 text-xs text-muted-foreground">This account signs in with one-time codes sent to its mobile number or this email.</p>
+            </div>
             <div>
               <Label>Account type</Label>
               <Select

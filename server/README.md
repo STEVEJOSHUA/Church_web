@@ -1,10 +1,13 @@
 # Church Management API (backend)
 
-FastAPI service for the church portal. Data is stored in **Amazon DynamoDB**, uploads on the server disk, and members receive **Web Push** notifications.
+FastAPI service for the church portal. Data is stored in **Amazon DynamoDB**, uploads on disk or in S3, and members receive **Web Push** notifications.
+
+> **Production runs on AWS Lambda + CloudFront.** See [`../infra/README.md`](../infra/README.md) for the one-command deployment. The EC2 instructions below remain as an alternative.
 
 - REST API under `/api`, health check at `/health`
 - One DynamoDB table per collection, named `<DYNAMODB_TABLE_PREFIX><collection>` (created automatically on first start)
-- JWT access + refresh tokens; other sessions are signed out automatically on password change or deactivation
+- **Password-free sign-in:** a 6-digit one-time code is sent by SMS (Amazon SNS) or email (Amazon SES)
+- JWT access + refresh tokens; other sessions are signed out automatically on deactivation or role change
 
 ## 1. Requirements
 
@@ -38,8 +41,12 @@ Edit `.env`:
 | `CORS_ORIGINS` | Frontend URL(s), comma separated, e.g. `https://app.yourchurch.org` |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | From `python scripts/generate_vapid_keys.py` (generate once, keep forever) |
 | `VAPID_SUBJECT` | `mailto:` address of the church office |
-| `BOOTSTRAP_ADMIN_*` | First administrator account used by `create_admin.py` |
-| `LOGIN_MAX_ATTEMPTS` / `LOGIN_WINDOW_SECONDS` | Sign-in throttling (default 5 failures per 5 minutes) |
+| `BOOTSTRAP_ADMIN_*` | First administrator account used by `create_admin.py` (mobile + email; no password) |
+| `OTP_DELIVERY_MODE` | `aws` sends codes with SNS/SES. `console` only logs them, and works only when `ENVIRONMENT` is `development` or `test` |
+| `SES_FROM_EMAIL` | Verified SES sender address for email codes |
+| `OTP_SMS_ENABLED`, `SMS_SENDER_ID`, `SMS_ENTITY_ID`, `SMS_TEMPLATE_ID` | Text-message codes. India needs DLT registration: use your DLT header, Principal Entity ID and OTP template ID |
+| `OTP_TTL_SECONDS` / `OTP_RESEND_SECONDS` / `OTP_MAX_SENDS_PER_HOUR` / `OTP_MAX_ATTEMPTS` | Code lifetime (300 s), resend wait (60 s), codes per hour (5), wrong tries per code (5) |
+| `STORAGE_BACKEND` / `S3_BUCKET` | `local` (disk) or `s3` |
 
 > Changing the VAPID keys later disconnects every device that enabled notifications; they will need to turn them on again.
 
@@ -57,7 +64,9 @@ Optional demo data (clears all tables first – never run against live data):
 python seed_static.py
 ```
 
-Demo sign-ins after seeding: admin = `BOOTSTRAP_ADMIN_MOBILE` / `BOOTSTRAP_ADMIN_PASSWORD`, member `9000000001` / `Member@1234`, volunteer `9000000002` / `Volunteer@1234`.
+Demo accounts after seeding: admin = `BOOTSTRAP_ADMIN_MOBILE`, member `9000000001`, volunteer `9000000002`. With `OTP_DELIVERY_MODE=console` the code is printed in the API log and available at `GET /api/auth/dev/otp?identifier=...` (development only).
+
+Emergency sign-in (no SMS/email needed), from a trusted computer with the live settings: `python scripts/issue_login_code.py <mobile-or-email>`.
 
 ## 4. IAM permissions (EC2 instance role)
 
@@ -156,7 +165,7 @@ The suite runs against an in-memory DynamoDB (moto) and covers authentication, p
 moto_server -p 5005                     # local DynamoDB emulator (from requirements-dev)
 ```
 
-In `.env`: `ENVIRONMENT=development`, `DYNAMODB_ENDPOINT_URL=http://127.0.0.1:5005`, `AWS_ACCESS_KEY_ID=local`, `AWS_SECRET_ACCESS_KEY=local`.
+In `.env`: `ENVIRONMENT=development`, `DYNAMODB_ENDPOINT_URL=http://127.0.0.1:5005`, `AWS_ACCESS_KEY_ID=local`, `AWS_SECRET_ACCESS_KEY=local`, `OTP_DELIVERY_MODE=console`, `OTP_SMS_ENABLED=true`.
 
 ## Roles
 

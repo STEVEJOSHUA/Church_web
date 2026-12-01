@@ -2,17 +2,12 @@ import logging
 from datetime import timedelta
 from typing import Dict, Optional
 
-from config.security import create_access_token, create_refresh_token, decode_token, verify_password
+from config.security import create_access_token, create_refresh_token, decode_token
 from config.settings import settings
 from utils.authz import normalize_permissions, user_doc_is_admin, user_doc_is_volunteer
 from utils.helpers import clean_id, get_current_timestamp
 
 logger = logging.getLogger(__name__)
-
-
-def _mask(identifier: str) -> str:
-    text = str(identifier or "")
-    return f"***{text[-3:]}" if len(text) > 3 else "***"
 
 
 def _user_payload(user: Dict, person: Optional[Dict] = None) -> Dict:
@@ -29,27 +24,6 @@ def _user_payload(user: Dict, person: Optional[Dict] = None) -> Dict:
         "display_name": user.get("displayName") or f"{user.get('firstName', '')} {user.get('lastName', '')}".strip(),
         "person": person,
     }
-
-
-async def authenticate_by_mobile_password(db, mobile: str, password: str) -> Optional[Dict]:
-    identifier = str(mobile or "").strip()
-    user = None
-    if "@" in identifier:
-        email_norm = identifier.lower()
-        user = await db.users.find_one({"emailNormalized": email_norm, "isActive": True})
-        if not user:
-            person = await db.people.find_one({"emailNormalized": email_norm})
-            if person:
-                user = await db.users.find_one({"personId": person["_id"], "isActive": True})
-    else:
-        normalized_mobile = "".join(ch for ch in identifier if ch.isdigit())
-        if normalized_mobile:
-            user = await db.users.find_one({"mobileNormalized": normalized_mobile, "isActive": True})
-    if not user or not verify_password(password or "", user.get("passwordHash") or ""):
-        logger.warning("Authentication failed for %s", _mask(identifier))
-        return None
-    person = await db.people.find_one({"_id": user["personId"]}) if clean_id(user.get("personId")) else None
-    return _user_payload(user, person)
 
 
 async def create_tokens(user_data: Dict) -> Dict:

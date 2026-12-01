@@ -11,6 +11,7 @@ from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
+from config.aws import client_kwargs
 from config.settings import settings
 
 COLLECTIONS = (
@@ -26,6 +27,7 @@ COLLECTIONS = (
     "settings",
     "areas",
     "push_subscriptions",
+    "auth_codes",
 )
 
 VERSION_KEY = "_v"
@@ -433,14 +435,11 @@ _state = _State()
 
 def build_client():
     kwargs: Dict[str, Any] = {
-        "region_name": settings.AWS_REGION,
+        **client_kwargs(),
         "config": Config(retries={"max_attempts": 10, "mode": "standard"}, max_pool_connections=50),
     }
     if settings.DYNAMODB_ENDPOINT_URL:
         kwargs["endpoint_url"] = settings.DYNAMODB_ENDPOINT_URL
-    if settings.AWS_ACCESS_KEY_ID and settings.AWS_SECRET_ACCESS_KEY:
-        kwargs["aws_access_key_id"] = settings.AWS_ACCESS_KEY_ID
-        kwargs["aws_secret_access_key"] = settings.AWS_SECRET_ACCESS_KEY
     return boto3.client("dynamodb", **kwargs)
 
 

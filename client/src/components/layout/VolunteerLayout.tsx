@@ -22,7 +22,7 @@ import { hasPermission } from "@/utils/permissions";
 import { useChurchName } from "@/hooks/useChurchName";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { ChangePasswordButton, InstallAppButton, NotificationsButton } from "@/components/AppControls";
+import { InstallAppButton, NotificationsButton } from "@/components/AppControls";
 import { PageEnter } from "@/components/PageHeader";
 import { CommandPalette } from "@/components/CommandPalette";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -130,7 +130,6 @@ export function VolunteerLayout({ children }: VolunteerLayoutProps) {
             <div className="ml-auto flex items-center gap-1 sm:gap-2">
               <InstallAppButton />
               <NotificationsButton />
-              <ChangePasswordButton />
               <ThemeToggle />
               <Button variant="outline" size="icon" className="sm:hidden" onClick={handleLogout} aria-label="Sign out">
                 <LogOut className="h-4 w-4" />

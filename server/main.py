@@ -1,3 +1,4 @@
+import hmac
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -7,12 +8,13 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from config.database import close_database_connection, connect_to_database
 from config.settings import settings
+from services import storage
 from routes import (
     announcements,
     areas,
@@ -35,8 +37,9 @@ from routes import (
 logging.basicConfig(level=logging.INFO if settings.DEBUG else logging.WARNING, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
-Path(settings.UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
-Path(settings.PRIVATE_UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
+if settings.STORAGE_BACKEND != "s3":
+    Path(settings.UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
+    Path(settings.PRIVATE_UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
 
 
 @asynccontextmanager
@@ -53,6 +56,8 @@ app = FastAPI(title=settings.APP_NAME, version=settings.APP_VERSION, lifespan=li
 
 @app.middleware("http")
 async def request_size_limit_middleware(request: Request, call_next):
+    if settings.ORIGIN_VERIFY_SECRET and not hmac.compare_digest(request.headers.get("x-origin-verify", ""), settings.ORIGIN_VERIFY_SECRET):
+        return JSONResponse(status_code=403, content={"detail": "Forbidden"})
     if request.method in ("POST", "PUT", "PATCH"):
         content_length = request.headers.get("content-length")
         if content_length and content_length.isdigit() and int(content_length) > settings.MAX_REQUEST_SIZE:
@@ -119,7 +124,21 @@ for module, prefix, tag in (
 ):
     app.include_router(module.router, prefix=prefix, tags=[tag])
 
-app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_DIR), name="uploads")
+UPLOAD_TYPES = {".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif"}
+
+
+async def public_upload(name: str):
+    suffix = Path(name).suffix.lower()
+    data = await storage.read(f"/uploads/{name}") if suffix in UPLOAD_TYPES else None
+    if data is None:
+        return JSONResponse(status_code=404, content={"detail": "Not found"})
+    return Response(content=data, media_type=UPLOAD_TYPES[suffix], headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
+if settings.STORAGE_BACKEND != "s3":
+    app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_DIR), name="uploads")
+else:
+    app.add_api_route("/uploads/{name}", public_upload, methods=["GET"], include_in_schema=False)
 
 
 @app.get("/")

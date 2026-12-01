@@ -1,10 +1,8 @@
 import asyncio
 from datetime import datetime, timedelta
-import os
 from typing import Optional
 
 from config.database import connect_to_database, new_id
-from config.security import get_password_hash
 from config.settings import settings
 from services.group_service import refresh_people_groups
 from scripts.demo_data import (
@@ -19,13 +17,10 @@ from scripts.demo_data import (
 )
 
 ADMIN_EMAIL = settings.BOOTSTRAP_ADMIN_EMAIL or "admin@example.com"
-ADMIN_PASSWORD = settings.BOOTSTRAP_ADMIN_PASSWORD or ""
 ADMIN_MOBILE = settings.BOOTSTRAP_ADMIN_MOBILE or "9000000000"
 MEMBER_MOBILE = "9000000001"
-MEMBER_PASSWORD = os.getenv("SEED_MEMBER_PASSWORD", "Member@1234")
 MEMBER_PERSON_SLUG = "p-002"
 VOLUNTEER_MOBILE = "9000000002"
-VOLUNTEER_PASSWORD = os.getenv("SEED_VOLUNTEER_PASSWORD", "Volunteer@1234")
 VOLUNTEER_PERSON_SLUG = "p-013"
 VOLUNTEER_PERMISSIONS = [
     "attendance:read",
@@ -110,7 +105,6 @@ def shift_iso(value: str, shift: timedelta) -> datetime:
 def portal_user(
     *,
     mobile: str,
-    password: str,
     first: str,
     last: str,
     person_id: str,
@@ -123,7 +117,6 @@ def portal_user(
         "_id": new_id(),
         "mobile": mobile,
         "mobileNormalized": digits(mobile),
-        "passwordHash": get_password_hash(password),
         "admin": admin,
         "volunteer": volunteer and not admin,
         "permissions": [] if admin else (permissions or []),
@@ -142,8 +135,6 @@ def portal_user(
 
 
 async def seed_data():
-    if len(ADMIN_PASSWORD) < 8:
-        raise SystemExit("Set BOOTSTRAP_ADMIN_PASSWORD (8+ characters) in .env before seeding")
     db = await connect_to_database()
     print(f"Connected to DynamoDB tables with prefix '{settings.DYNAMODB_TABLE_PREFIX}'")
 
@@ -404,7 +395,6 @@ async def seed_data():
         [
             portal_user(
                 mobile=ADMIN_MOBILE,
-                password=ADMIN_PASSWORD,
                 first="Sreeram",
                 last="Sreedeepak",
                 person_id=admin_oid,
@@ -413,7 +403,6 @@ async def seed_data():
             ),
             portal_user(
                 mobile=MEMBER_MOBILE,
-                password=MEMBER_PASSWORD,
                 first=member_src["firstName"],
                 last=member_src["lastName"],
                 person_id=person_oids[MEMBER_PERSON_SLUG],
@@ -421,7 +410,6 @@ async def seed_data():
             ),
             portal_user(
                 mobile=VOLUNTEER_MOBILE,
-                password=VOLUNTEER_PASSWORD,
                 first=volunteer_src["firstName"],
                 last=volunteer_src["lastName"],
                 person_id=person_oids[VOLUNTEER_PERSON_SLUG],
@@ -476,9 +464,7 @@ async def seed_data():
     print(f"  groups={await db.groups.count_documents({})}")
     print(f"  events={await db.events.count_documents({})}")
     print(f"  areas={await db.areas.count_documents({})}")
-    print(f"Admin: {ADMIN_MOBILE} or {ADMIN_EMAIL} (password from BOOTSTRAP_ADMIN_PASSWORD)")
-    print(f"Member: {MEMBER_MOBILE} / {MEMBER_PASSWORD}")
-    print(f"Volunteer: {VOLUNTEER_MOBILE} / {VOLUNTEER_PASSWORD}")
+    print(f"Sign in with a one-time code - admin: {ADMIN_MOBILE} or {ADMIN_EMAIL}, member: {MEMBER_MOBILE}, volunteer: {VOLUNTEER_MOBILE}")
 
 
 if __name__ == "__main__":

@@ -66,7 +66,6 @@ import {
   validateWithFields,
   withoutFieldErrors,
   personPayloadSchema,
-  portalPasswordSchema,
 } from "@/utils/formValidation";
 import { FieldError } from "@/components/ui/field-error";
 import { cn } from "@/lib/utils";
@@ -96,7 +95,7 @@ type PeopleForm = {
   firstName: string;
   lastName: string;
   email: string;
-  portalPassword: string;
+  portalAccess: boolean;
   phone: string;
   mobilePhone: string;
   birthDate: string;
@@ -121,7 +120,7 @@ const emptyForm = (): PeopleForm => ({
   firstName: "",
   lastName: "",
   email: "",
-  portalPassword: "",
+  portalAccess: false,
   phone: "",
   mobilePhone: "",
   birthDate: "1990-01-01",
@@ -314,18 +313,18 @@ export default function People() {
   const saveMutation = useMutation({
     mutationFn: async () => {
       const payload = buildPersonPayload();
-      const pw = form.portalPassword?.trim() || undefined;
       if (formMode === "create") {
-        return peopleAPI.create({ ...payload, portalPassword: pw });
+        return peopleAPI.create({ ...payload, portalAccess: form.portalAccess });
       }
       if (!selectedPerson) throw new Error("No person selected");
       const res = await peopleAPI.update(selectedPerson.id, payload);
       const mobileChanged =
         digitsOnly(selectedPerson.mobilePhone || selectedPerson.phone || "") !==
         digitsOnly(form.mobilePhone || form.phone || "");
-      if (pw || mobileChanged) {
+      const hasAccount = (usersListData?.data || []).some((u) => u.personId === selectedPerson.id);
+      if ((form.portalAccess && !hasAccount) || (hasAccount && mobileChanged)) {
         try {
-          await peopleAPI.savePortalAccount(selectedPerson.id, { password: pw });
+          await peopleAPI.savePortalAccount(selectedPerson.id);
         } catch (e) {
           const msg = e instanceof Error ? e.message : "Request failed";
           throw new Error(`Details saved, but the login account was not updated: ${msg}`);
@@ -352,12 +351,9 @@ export default function People() {
       setFieldErrors(pv.fieldErrors);
       return;
     }
-    if (form.portalPassword?.trim()) {
-      const ps = portalPasswordSchema.safeParse(form.portalPassword.trim());
-      if (!ps.success) {
-        setFieldErrors({ portalPassword: ps.error.errors[0]?.message || "Invalid password" });
-        return;
-      }
+    if (form.portalAccess && digitsOnly(form.mobilePhone || form.phone || "").length < 10) {
+      setFieldErrors({ portalAccess: "Add a 10-digit mobile number so this person can receive sign-in codes" });
+      return;
     }
     setFieldErrors({});
     saveMutation.mutate();
@@ -475,7 +471,7 @@ export default function People() {
       firstName: p.firstName,
       lastName: p.lastName,
       email: p.email,
-      portalPassword: "",
+      portalAccess: false,
       phone: p.phone,
       mobilePhone: p.mobilePhone || "",
       birthDate: p.birthDate?.slice(0, 10) || "1990-01-01",
@@ -579,14 +575,14 @@ export default function People() {
         toast.error(`Row ${i + 1}: ${first}`);
         continue;
       }
-      const pw = (row.password || "").trim();
+      const wantsLogin = ["yes", "y", "true", "1"].includes(String(row.allowLogin || "").trim().toLowerCase());
       const importMobile = digitsOnly(row.mobilePhone || row.phone || "");
-      const withLogin = pw.length >= 8 && importMobile.length >= 10;
-      if (pw && !withLogin) {
-        toast.error(`Row ${i + 1}: login skipped — needs a 10-digit mobile and an 8+ character password`);
+      const withLogin = wantsLogin && importMobile.length >= 10;
+      if (wantsLogin && !withLogin) {
+        toast.error(`Row ${i + 1}: login skipped — needs a 10-digit mobile number`);
       }
       try {
-        await peopleAPI.create(withLogin ? { ...importPayload, portalPassword: pw } : importPayload);
+        await peopleAPI.create(withLogin ? { ...importPayload, portalAccess: true } : importPayload);
         ok++;
       } catch (e) {
         toast.error(`Row ${i + 1}: ${e instanceof Error ? e.message : "failed"}`);
@@ -1125,55 +1121,43 @@ export default function People() {
               />
               <FieldError message={fieldErrors.email} />
             </div>
-            <div>
-              <Label htmlFor="people-member-portal-password-optiona-4">Member portal password (optional)</Label>
-              <Input id="people-member-portal-password-optiona-4"
-                type="password"
-                autoComplete="new-password"
-                placeholder={
-                  formMode === "create"
-                    ? "Creates login with the person's mobile number"
-                    : "New password, or leave blank to keep current"
+            <div className="space-y-1">
+              {(() => {
+                const linked =
+                  formMode === "edit" && selectedPerson
+                    ? (usersListData?.data || []).find((u) => u.personId === selectedPerson.id)
+                    : undefined;
+                if (linked) {
+                  return (
+                    <div className="rounded-md border p-3 text-xs text-muted-foreground">
+                      <p className="text-sm font-medium text-foreground">Member portal sign-in</p>
+                      <p>
+                        Signs in with one-time codes sent to <span className="text-foreground">{linked.mobile}</span>
+                        {!linked.isActive && " (account inactive)"}. Changing the mobile number below also changes where codes are sent.
+                      </p>
+                    </div>
+                  );
                 }
-                value={form.portalPassword}
-                onChange={(e) => {
-                  setForm({ ...form, portalPassword: e.target.value });
-                  setFieldErrors((p) => withoutFieldErrors(p, "portalPassword"));
-                }}
-                className={cn(fieldErrors.portalPassword && "border-destructive")}
-              />
-              <FieldError message={fieldErrors.portalPassword} />
-              {formMode === "create" ? (
-                <p className="text-xs text-muted-foreground mt-1">
-                  Leave blank if this person should not sign in to the member portal.
-                </p>
-              ) : (
-                <div className="text-xs text-muted-foreground mt-1 space-y-1">
-                  {selectedPerson &&
-                    (() => {
-                      const linked = (usersListData?.data || []).find(
-                        (u) => u.personId === selectedPerson.id
-                      );
-                      if (linked) {
-                        return (
-                          <>
-                            <p>
-                              Portal login: <span className="text-foreground">{linked.mobile}</span>
-                              {!linked.isActive && " (inactive)"}
-                            </p>
-                            <p>Leave blank to keep the current password. Enter a new password (8+ characters) to change it.</p>
-                          </>
-                        );
-                      }
-                      return (
-                        <>
-                          <p>No portal account is linked yet. Enter a password (8+ characters) to create one with the person's mobile number.</p>
-                          <p>Leave blank to skip.</p>
-                        </>
-                      );
-                    })()}
-                </div>
-              )}
+                return (
+                  <div className="flex items-start gap-3 rounded-md border p-3">
+                    <Checkbox
+                      id="people-portal-access"
+                      checked={form.portalAccess}
+                      onCheckedChange={(checked) => {
+                        setForm({ ...form, portalAccess: checked === true });
+                        setFieldErrors((p) => withoutFieldErrors(p, "portalAccess"));
+                      }}
+                    />
+                    <div className="space-y-1">
+                      <Label htmlFor="people-portal-access">Allow sign-in to the member portal</Label>
+                      <p className="text-xs text-muted-foreground">
+                        They sign in with a one-time code sent to their mobile number (or email). No password is needed.
+                      </p>
+                    </div>
+                  </div>
+                );
+              })()}
+              <FieldError message={fieldErrors.portalAccess} />
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div>

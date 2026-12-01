@@ -1,10 +1,11 @@
-import { FormEvent, ReactNode } from "react";
-import { Link } from "react-router-dom";
-import { Church, AlertCircle, ChevronLeft } from "lucide-react";
+import { FormEvent, ReactNode, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Church, AlertCircle, ChevronLeft, MailCheck } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { FieldError } from "@/components/ui/field-error";
 import { cn } from "@/lib/utils";
 import { BrandBackdrop, LiquidMetalButton } from "@/components/effects/liquid-metal";
@@ -13,34 +14,100 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { InstallAppButton } from "@/components/AppControls";
 import { useChurchName } from "@/hooks/useChurchName";
 import { SiteFooter } from "@/components/SiteFooter";
+import { useAuth } from "@/hooks/useAuth";
+import type { AuthPortal } from "@/context/AuthContext";
+import { loginIdentifierSchema, otpCodeSchema, validateWithFields } from "@/utils/formValidation";
 
 type AuthScreenProps = {
+  portal: AuthPortal;
   title: string;
   description: string;
-  mobile: string;
-  password: string;
-  fieldErrors: Record<string, string>;
-  serverError: string;
-  loading: boolean;
+  redirectTo: string;
   footer: ReactNode;
-  onMobileChange: (value: string) => void;
-  onPasswordChange: (value: string) => void;
-  onSubmit: (e: FormEvent) => void;
 };
 
-export function AuthScreen({
-  title,
-  description,
-  mobile,
-  password,
-  fieldErrors,
-  serverError,
-  loading,
-  footer,
-  onMobileChange,
-  onPasswordChange,
-  onSubmit,
-}: AuthScreenProps) {
+const RESEND_SECONDS = 60;
+
+export function AuthScreen({ portal, title, description, redirectTo, footer }: AuthScreenProps) {
+  const { requestCode, verifyCode } = useAuth();
+  const navigate = useNavigate();
+  const [step, setStep] = useState<"identify" | "code">("identify");
+  const [identifier, setIdentifier] = useState("");
+  const [code, setCode] = useState("");
+  const [fieldError, setFieldError] = useState("");
+  const [serverError, setServerError] = useState("");
+  const [info, setInfo] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  const [smsEnabled, setSmsEnabled] = useState(true);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
+
+  const isEmail = identifier.includes("@");
+
+  const send = async (channel?: "sms" | "email") => {
+    setServerError("");
+    setLoading(true);
+    try {
+      const result = await requestCode(identifier.trim(), portal, channel);
+      setSmsEnabled(result.smsEnabled);
+      setInfo(channel === "email" ? "If this account has an email on file, we've sent the code there (check Spam too)." : result.message);
+      setStep("code");
+      setCode("");
+      setCooldown(RESEND_SECONDS);
+    } catch (err: unknown) {
+      setServerError(err instanceof Error ? err.message : "Could not send a code. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const submitIdentifier = async (e: FormEvent) => {
+    e.preventDefault();
+    const v = validateWithFields(loginIdentifierSchema, { mobile: identifier });
+    if (v.ok === false) {
+      setFieldError(v.fieldErrors.mobile || "Enter a valid mobile number or email");
+      return;
+    }
+    setFieldError("");
+    await send();
+  };
+
+  const submitCode = async (e?: FormEvent) => {
+    e?.preventDefault();
+    setServerError("");
+    const parsed = otpCodeSchema.safeParse(code);
+    if (!parsed.success) {
+      setFieldError("Enter the 6-digit code");
+      return;
+    }
+    setFieldError("");
+    setLoading(true);
+    try {
+      await verifyCode(identifier.trim(), parsed.data, portal);
+      navigate(redirectTo);
+    } catch (err: unknown) {
+      setServerError(err instanceof Error ? err.message : "That code didn't work. Please try again.");
+      setCode("");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const startOver = () => {
+    setStep("identify");
+    setCode("");
+    setInfo("");
+    setServerError("");
+    setFieldError("");
+  };
+
+  const submitLabel = step === "identify" ? (loading ? "Sending code..." : "Send code") : loading ? "Signing in..." : "Verify and sign in";
+
   const churchName = useChurchName();
   return (
     <div className="relative min-h-dvh overflow-x-hidden overflow-y-auto">
@@ -80,49 +147,100 @@ export function AuthScreen({
             <CardDescription>{description}</CardDescription>
           </CardHeader>
           <CardContent className="px-4 pb-5 sm:p-6 sm:pt-0">
-            <form onSubmit={onSubmit} className="space-y-4">
+            <form onSubmit={step === "identify" ? submitIdentifier : submitCode} className="space-y-4" noValidate>
               {serverError && (
                 <Alert variant="destructive">
                   <AlertCircle className="h-4 w-4" />
                   <AlertDescription>{serverError}</AlertDescription>
                 </Alert>
               )}
-              <div className="space-y-2">
-                <Label htmlFor="mobile">Mobile or email</Label>
-                <Input
-                  id="mobile"
-                  type="text"
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  inputMode="email"
-                  placeholder="Mobile number or email"
-                  value={mobile}
-                  onChange={(e) => onMobileChange(e.target.value)}
-                  className={cn(fieldErrors.mobile && "border-destructive")}
-                />
-                <FieldError message={fieldErrors.mobile} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="password">Password</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  autoComplete="current-password"
-                  placeholder="Enter your password"
-                  value={password}
-                  onChange={(e) => onPasswordChange(e.target.value)}
-                  className={cn(fieldErrors.password && "border-destructive")}
-                />
-                <FieldError message={fieldErrors.password} />
-              </div>
+              {step === "identify" ? (
+                <div className="space-y-2">
+                  <Label htmlFor="mobile">Mobile or email</Label>
+                  <Input
+                    id="mobile"
+                    type="text"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    inputMode="email"
+                    placeholder="Mobile number or email"
+                    value={identifier}
+                    onChange={(e) => {
+                      setIdentifier(e.target.value);
+                      setFieldError("");
+                    }}
+                    className={cn(fieldError && "border-destructive")}
+                  />
+                  <FieldError message={fieldError} />
+                  <p className="text-xs text-muted-foreground">We'll send you a one-time sign-in code. No password needed.</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {info && (
+                    <div className="flex items-start gap-2 rounded-md bg-primary/5 p-3 text-sm text-foreground" role="status">
+                      <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                      <span>
+                        {info} Code for <strong className="break-all">{identifier.trim()}</strong>. It expires in 5 minutes.
+                      </span>
+                    </div>
+                  )}
+                  <Label htmlFor="otp-code" className="block text-center">One-time code</Label>
+                  <div className="flex justify-center">
+                    <InputOTP
+                      id="otp-code"
+                      aria-label="One-time code"
+                      maxLength={6}
+                      inputMode="numeric"
+                      pattern="^[0-9]*$"
+                      autoComplete="one-time-code"
+                      autoFocus
+                      value={code}
+                      onChange={(value) => {
+                        setCode(value);
+                        setFieldError("");
+                      }}
+                    >
+                      <InputOTPGroup>
+                        {[0, 1, 2, 3, 4, 5].map((i) => (
+                          <InputOTPSlot key={i} index={i} className="h-11 w-10 text-lg sm:h-12 sm:w-11" />
+                        ))}
+                      </InputOTPGroup>
+                    </InputOTP>
+                  </div>
+                  <FieldError message={fieldError} />
+                  <div className="flex flex-col items-center gap-1 text-sm">
+                    <button
+                      type="button"
+                      disabled={cooldown > 0 || loading}
+                      onClick={() => send()}
+                      className="font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline"
+                    >
+                      {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
+                    </button>
+                    {!isEmail && smsEnabled && (
+                      <button
+                        type="button"
+                        disabled={cooldown > 0 || loading}
+                        onClick={() => send("email")}
+                        className="font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline"
+                      >
+                        Send the code to my email instead
+                      </button>
+                    )}
+                    <button type="button" onClick={startOver} className="text-muted-foreground hover:text-foreground hover:underline">
+                      Use a different mobile or email
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="flex justify-center pt-2">
                 <LiquidMetalButton type="submit" disabled={loading} size="sm" className="sm:hidden">
-                  {loading ? "Signing in..." : "Sign in"}
+                  {submitLabel}
                 </LiquidMetalButton>
                 <LiquidMetalButton type="submit" disabled={loading} size="md" className="hidden sm:inline-flex">
-                  {loading ? "Signing in..." : "Sign in"}
+                  {submitLabel}
                 </LiquidMetalButton>
               </div>
               <div className="mt-4 space-y-1 text-center text-sm text-muted-foreground">{footer}</div>

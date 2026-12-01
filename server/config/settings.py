@@ -50,13 +50,32 @@ class Settings(BaseSettings):
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 45
     JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
-    LOGIN_MAX_ATTEMPTS: int = 5
-    LOGIN_WINDOW_SECONDS: int = 300
+    OTP_DELIVERY_MODE: str = "aws"
+    OTP_SMS_ENABLED: bool = False
+    OTP_EMAIL_ENABLED: bool = True
+    OTP_TTL_SECONDS: int = 300
+    OTP_RESEND_SECONDS: int = 60
+    OTP_MAX_SENDS_PER_HOUR: int = 5
+    OTP_MAX_ATTEMPTS: int = 5
+    OTP_MAX_REQUESTS_PER_IP_PER_HOUR: int = 30
+    OTP_CHURCH_NAME: str = "Church Portal"
+    OTP_SMS_TEMPLATE: str = "{code} is your OTP to sign in to {church}. Valid for 5 minutes. Do not share it with anyone."
+    SES_FROM_EMAIL: Optional[str] = None
+    SMS_SENDER_ID: Optional[str] = None
+    SMS_ENTITY_ID: Optional[str] = None
+    SMS_TEMPLATE_ID: Optional[str] = None
+
+    ORIGIN_VERIFY_SECRET: Optional[str] = None
+    TRUST_CLOUDFRONT_VIEWER_ADDRESS: bool = False
+    TRUSTED_PROXY_HOPS: int = 0
 
     MAX_REQUEST_SIZE: int = 12 * 1024 * 1024
+    STORAGE_BACKEND: str = "local"
+    S3_BUCKET: Optional[str] = None
     UPLOAD_DIR: str = "uploads"
     PRIVATE_UPLOAD_DIR: str = "private_uploads"
     MAX_UPLOAD_BYTES: int = 5 * 1024 * 1024
+    MAX_DOCUMENT_BYTES: int = 10 * 1024 * 1024
     PUBLIC_BASE_URL: str = "http://127.0.0.1:8050"
 
     VAPID_PUBLIC_KEY: Optional[str] = None
@@ -64,7 +83,6 @@ class Settings(BaseSettings):
     VAPID_SUBJECT: str = "mailto:admin@example.com"
 
     BOOTSTRAP_ADMIN_MOBILE: Optional[str] = None
-    BOOTSTRAP_ADMIN_PASSWORD: Optional[str] = None
     BOOTSTRAP_ADMIN_FIRST_NAME: str = "Church"
     BOOTSTRAP_ADMIN_LAST_NAME: str = "Admin"
     BOOTSTRAP_ADMIN_EMAIL: Optional[str] = None
@@ -79,10 +97,24 @@ class Settings(BaseSettings):
     def parse_debug(cls, v: Union[str, bool, None]) -> bool:
         return _truthy(v, False)
 
-    @field_validator("DYNAMODB_AUTO_CREATE_TABLES", mode="before")
+    @field_validator("DYNAMODB_AUTO_CREATE_TABLES", "OTP_EMAIL_ENABLED", mode="before")
     @classmethod
-    def parse_auto_create(cls, v: Union[str, bool, None]) -> bool:
+    def parse_default_true(cls, v: Union[str, bool, None]) -> bool:
         return _truthy(v, True)
+
+    @field_validator("OTP_SMS_ENABLED", "TRUST_CLOUDFRONT_VIEWER_ADDRESS", mode="before")
+    @classmethod
+    def parse_default_false(cls, v: Union[str, bool, None]) -> bool:
+        return _truthy(v, False)
+
+    @field_validator("OTP_DELIVERY_MODE", "STORAGE_BACKEND", mode="before")
+    @classmethod
+    def parse_lower(cls, v: Optional[str]) -> str:
+        return str(v or "").strip().lower()
+
+    @property
+    def otp_console_mode(self) -> bool:
+        return self.OTP_DELIVERY_MODE == "console" and self.ENVIRONMENT in ("development", "test")
 
     @field_validator("JWT_SECRET_KEY", mode="before")
     @classmethod

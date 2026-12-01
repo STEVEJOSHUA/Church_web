@@ -21,7 +21,8 @@ export interface SessionUser {
 interface AuthContextType {
   user: SessionUser | null;
   loading: boolean;
-  login: (mobile: string, password: string, portal: AuthPortal) => Promise<void>;
+  requestCode: (identifier: string, portal: AuthPortal, channel?: "sms" | "email") => Promise<{ message: string; smsEnabled: boolean }>;
+  verifyCode: (identifier: string, code: string, portal: AuthPortal) => Promise<void>;
   logout: () => Promise<void>;
   isAuthenticated: boolean;
 }
@@ -93,31 +94,23 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setLoading(false);
   }, []);
 
-  const login = async (mobile: string, password: string, portal: AuthPortal) => {
-    try {
-      let response: LoginResponse;
-      if (portal === "admin") {
-        response = await authAPI.adminLogin(mobile, password);
-      } else if (portal === "volunteer") {
-        response = await authAPI.volunteerLogin(mobile, password);
-      } else {
-        response = await authAPI.userLogin(mobile, password);
-      }
+  const requestCode = async (identifier: string, portal: AuthPortal, channel?: "sms" | "email") => {
+    const response = await authAPI.requestCode(portal, identifier, channel);
+    return { message: response.data?.message || response.message, smsEnabled: response.data?.smsEnabled !== false };
+  };
 
-      if (response.success && response.data) {
-        applyAuthPayload(response.data, portal);
-        setUser({
-          userId: response.data.user_id,
-          personId: response.data.person_id || undefined,
-          admin: response.data.admin,
-          volunteer: response.data.volunteer ?? false,
-          permissions: response.data.permissions || [],
-          portal,
-        });
-      }
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Login failed";
-      throw new Error(msg);
+  const verifyCode = async (identifier: string, code: string, portal: AuthPortal) => {
+    const response = await authAPI.verifyCode(portal, identifier, code);
+    if (response.success && response.data) {
+      applyAuthPayload(response.data, portal);
+      setUser({
+        userId: response.data.user_id,
+        personId: response.data.person_id || undefined,
+        admin: response.data.admin,
+        volunteer: response.data.volunteer ?? false,
+        permissions: response.data.permissions || [],
+        portal,
+      });
     }
   };
 
@@ -136,7 +129,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       value={{
         user,
         loading,
-        login,
+        requestCode,
+        verifyCode,
         logout,
         isAuthenticated: !!user,
       }}

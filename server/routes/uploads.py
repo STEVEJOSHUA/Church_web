@@ -1,9 +1,9 @@
 import uuid
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 
 from config.settings import settings
+from services.storage import save
 from utils.dependencies import current_user_has_permission, get_current_user
 from utils.helpers import prepare_response
 
@@ -18,7 +18,6 @@ MAGIC = {
     ".webp": [b"RIFF"],
     ".pdf": [b"%PDF"],
 }
-MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 STAFF_PURPOSES = {"announcement", "blessing_reply", "person_avatar", "baptism_certificate", "group_photo"}
 MEMBER_PURPOSES = {"blessing_request", "profile_avatar"}
 
@@ -37,7 +36,7 @@ async def upload_file(purpose: str = Form(...), file: UploadFile = File(...), cu
     ct = (file.content_type or "").split(";")[0].strip().lower()
     private = purpose == "baptism_certificate"
     ext = (DOCUMENT_CT if private else IMAGE_CT).get(ct)
-    max_bytes = MAX_DOCUMENT_BYTES if private else settings.MAX_UPLOAD_BYTES
+    max_bytes = settings.MAX_DOCUMENT_BYTES if private else settings.MAX_UPLOAD_BYTES
     if not ext:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported file type")
     raw = await file.read(max_bytes + 1)
@@ -47,9 +46,5 @@ async def upload_file(purpose: str = Form(...), file: UploadFile = File(...), cu
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The file content does not match its type")
 
     name = f"{uuid.uuid4().hex}{ext}"
-    root = Path(settings.PRIVATE_UPLOAD_DIR if private else settings.UPLOAD_DIR)
-    root.mkdir(parents=True, exist_ok=True)
-    (root / name).write_bytes(raw)
-    if private:
-        return prepare_response({"url": f"private://{name}", "private": True}, "Uploaded")
-    return prepare_response({"url": f"{settings.PUBLIC_BASE_URL.rstrip('/')}/uploads/{name}", "private": False}, "Uploaded")
+    url = await save(name, raw, ct, private)
+    return prepare_response({"url": url, "private": private}, "Uploaded")

@@ -6,7 +6,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 ADMIN_MOBILE = "9000000000"
-ADMIN_PASSWORD = "AdminPass@123"
 TODAY = date.today()
 
 
@@ -49,34 +48,44 @@ def event_payload(title, start=None, end=None, **extra):
 
 @pytest.fixture()
 def client(aws):
-    from routes import auth as auth_routes
     from main import app
     from services.user_service import create_user
     from config import database
 
-    auth_routes.login_limiter._hits.clear()
     with TestClient(app) as c:
-        asyncio.run(create_user(database.get_database(), {"mobile": ADMIN_MOBILE, "password": ADMIN_PASSWORD, "admin": True, "firstName": "Office", "lastName": "Admin"}))
+        asyncio.run(create_user(database.get_database(), {"mobile": ADMIN_MOBILE, "admin": True, "firstName": "Office", "lastName": "Admin"}))
         yield c
 
 
-def login(client, mobile, password, portal="admin"):
-    r = client.post(f"/api/auth/{portal}/login", json={"mobile": mobile, "password": password})
+def request_code(client, identifier, portal="admin", **extra):
+    r = client.post(f"/api/auth/{portal}/otp/request", json={"identifier": identifier, **extra})
+    assert r.status_code == 200, r.text
+    got = client.get("/api/auth/dev/otp", params={"identifier": identifier})
+    return got.json()["data"]["code"] if got.status_code == 200 else None
+
+
+def otp_login(client, identifier, portal="admin"):
+    code = request_code(client, identifier, portal)
+    return client.post(f"/api/auth/{portal}/otp/verify", json={"identifier": identifier, "code": code or "000000"})
+
+
+def login(client, identifier, portal="admin"):
+    r = otp_login(client, identifier, portal)
     assert r.status_code == 200, r.text
     return {"Authorization": f"Bearer {r.json()['data']['access_token']}"}
 
 
 @pytest.fixture()
 def admin(client):
-    return login(client, ADMIN_MOBILE, ADMIN_PASSWORD)
+    return login(client, ADMIN_MOBILE)
 
 
 def make_member(client, admin, first="Mary", mobile="9111111111", **extra):
-    body = person_payload(first, "Member", f"{first.lower()}@example.com", mobile, portalPassword="MemberPass@1", **extra)
+    body = person_payload(first, "Member", f"{first.lower()}@example.com", mobile, portalAccess=True, **extra)
     r = client.post("/api/people", json=body, headers=admin)
     assert r.status_code == 200, r.text
     person = r.json()["data"]
-    return person, login(client, mobile, "MemberPass@1", "user")
+    return person, login(client, mobile, "user")
 
 
 def test_health(client):
@@ -84,14 +93,84 @@ def test_health(client):
     assert client.get("/api/health").status_code == 200
 
 
-def test_login_rules_and_rate_limit(client):
-    assert client.post("/api/auth/admin/login", json={"mobile": ADMIN_MOBILE, "password": "wrong"}).status_code == 401
-    assert client.post("/api/auth/user/login", json={"mobile": ADMIN_MOBILE, "password": ADMIN_PASSWORD}).status_code == 403
+def test_otp_wrong_code_lockout_and_single_use(client):
+    code = request_code(client, ADMIN_MOBILE)
+    wrong = "111111" if code != "111111" else "222222"
+    r = client.post("/api/auth/admin/otp/verify", json={"identifier": ADMIN_MOBILE, "code": wrong})
+    assert r.status_code == 401 and "4 attempts left" in r.json()["detail"]
+    assert client.post("/api/auth/user/otp/verify", json={"identifier": ADMIN_MOBILE, "code": code}).status_code == 403
+    ok = client.post("/api/auth/admin/otp/verify", json={"identifier": "+91 " + ADMIN_MOBILE, "code": code})
+    assert ok.status_code == 200 and ok.json()["data"]["admin"] is True
+    assert client.post("/api/auth/admin/otp/verify", json={"identifier": ADMIN_MOBILE, "code": code}).status_code == 401
+    code = request_code(client, ADMIN_MOBILE)
     for _ in range(4):
-        client.post("/api/auth/admin/login", json={"mobile": ADMIN_MOBILE, "password": "wrong"})
-    r = client.post("/api/auth/admin/login", json={"mobile": ADMIN_MOBILE, "password": ADMIN_PASSWORD})
-    assert r.status_code == 429
-    assert "Retry-After" in r.headers
+        client.post("/api/auth/admin/otp/verify", json={"identifier": ADMIN_MOBILE, "code": wrong})
+    assert client.post("/api/auth/admin/otp/verify", json={"identifier": ADMIN_MOBILE, "code": wrong}).status_code == 429
+    assert client.post("/api/auth/admin/otp/verify", json={"identifier": ADMIN_MOBILE, "code": code}).status_code == 401
+
+
+def test_otp_unknown_account_is_indistinguishable(client):
+    known = client.post("/api/auth/admin/otp/request", json={"identifier": ADMIN_MOBILE})
+    unknown = client.post("/api/auth/admin/otp/request", json={"identifier": "9999999999"})
+    assert known.status_code == unknown.status_code == 200
+    assert known.json() == unknown.json()
+    assert client.post("/api/auth/admin/otp/verify", json={"identifier": "9999999999", "code": "123456"}).status_code == 401
+    assert client.post("/api/auth/admin/otp/request", json={"identifier": ADMIN_MOBILE, "channel": "fax"}).status_code == 422
+    assert client.post("/api/auth/nobody/otp/request", json={"identifier": ADMIN_MOBILE}).status_code == 404
+
+
+def test_otp_resend_cooldown_and_hourly_cap(client, monkeypatch):
+    from config.settings import settings
+
+    monkeypatch.setattr(settings, "OTP_RESEND_SECONDS", 60)
+    assert client.post("/api/auth/admin/otp/request", json={"identifier": ADMIN_MOBILE}).status_code == 200
+    r = client.post("/api/auth/admin/otp/request", json={"identifier": ADMIN_MOBILE})
+    assert r.status_code == 429 and "Retry-After" in r.headers
+    monkeypatch.setattr(settings, "OTP_RESEND_SECONDS", 0)
+    monkeypatch.setattr(settings, "OTP_MAX_SENDS_PER_HOUR", 3)
+    for _ in range(2):
+        client.post("/api/auth/admin/otp/request", json={"identifier": ADMIN_MOBILE})
+    assert client.post("/api/auth/admin/otp/request", json={"identifier": ADMIN_MOBILE}).status_code == 429
+    monkeypatch.setattr(settings, "OTP_MAX_REQUESTS_PER_IP_PER_HOUR", 1)
+    assert client.post("/api/auth/admin/otp/request", json={"identifier": "9999999999"}).status_code == 429
+
+
+def test_otp_expired_code_rejected(client, monkeypatch):
+    from services import otp_service
+
+    code = request_code(client, ADMIN_MOBILE)
+    real_now = otp_service._now()
+    monkeypatch.setattr(otp_service, "_now", lambda: real_now + 3600)
+    assert client.post("/api/auth/admin/otp/verify", json={"identifier": ADMIN_MOBILE, "code": code}).status_code == 401
+
+
+def test_otp_email_channel_and_sms_fallback(client, admin, monkeypatch):
+    from config.settings import settings
+    from services import otp_delivery
+
+    sent = []
+
+    async def fake_sms(key, phone, code):
+        sent.append(("sms", phone))
+        raise otp_delivery.DeliveryError("blocked")
+
+    async def fake_email(key, address, code):
+        sent.append(("email", address))
+        otp_delivery.console_outbox[key] = code
+
+    monkeypatch.setattr("services.otp_service.send_sms", fake_sms)
+    monkeypatch.setattr("services.otp_service.send_email", fake_email)
+    make_member(client, admin)
+    sent.clear()
+    login(client, "9111111111", "user")
+    assert sent == [("sms", "+919111111111"), ("email", "mary@example.com")]
+    sent.clear()
+    request_code(client, "9111111111", "user", channel="email")
+    assert sent == [("email", "mary@example.com")]
+    monkeypatch.setattr(settings, "OTP_SMS_ENABLED", False)
+    sent.clear()
+    request_code(client, ADMIN_MOBILE)
+    assert sent == []
 
 
 def test_unauthenticated_and_bad_ids(client, admin):
@@ -135,7 +214,7 @@ def test_member_access_is_scoped(client, admin):
     assert len(client.get("/api/people", headers=mary_auth).json()["data"]) == 1
 
 
-def test_deactivation_and_password_change_revoke_tokens(client, admin):
+def test_deactivation_revokes_tokens(client, admin):
     mary, mary_auth = make_member(client, admin)
     users = client.get("/api/users", headers=admin).json()["data"]
     uid = next(u["id"] for u in users if u["personId"] == mary["id"])
@@ -143,36 +222,34 @@ def test_deactivation_and_password_change_revoke_tokens(client, admin):
     assert client.put(f"/api/users/{uid}", json={"isActive": False}, headers=admin).status_code == 200
     assert client.get("/api/users/me", headers=mary_auth).status_code == 401
     client.put(f"/api/users/{uid}", json={"isActive": True}, headers=admin)
-    mary_auth = login(client, "9111111111", "MemberPass@1", "user")
-    r = client.post("/api/auth/change-password", json={"currentPassword": "MemberPass@1", "newPassword": "NewPass@123"}, headers=mary_auth)
-    assert r.status_code == 200
-    assert client.get("/api/users/me", headers=mary_auth).status_code == 401
-    login(client, "9111111111", "NewPass@123", "user")
+    mary_auth = login(client, "9111111111", "user")
+    assert client.get("/api/users/me", headers=mary_auth).status_code == 200
+    assert client.post("/api/auth/change-password", json={"currentPassword": "a", "newPassword": "b" * 8}, headers=mary_auth).status_code in (404, 405)
 
 
 def test_deleting_person_disables_their_login(client, admin):
     mary, _ = make_member(client, admin)
     assert client.delete(f"/api/people/{mary['id']}", headers=admin).status_code == 200
-    assert client.post("/api/auth/user/login", json={"mobile": "9111111111", "password": "MemberPass@1"}).status_code == 401
+    assert otp_login(client, "9111111111", "user").status_code == 401
 
 
 def test_admin_safety_rails(client, admin):
     me = client.get("/api/users/me", headers=admin).json()["data"]
     assert client.put(f"/api/users/{me['id']}", json={"isActive": False}, headers=admin).status_code == 400
     assert client.delete(f"/api/users/{me['id']}", headers=admin).status_code == 400
-    r = client.post("/api/users", json={"mobile": "9222222222", "password": "short", "firstName": "A", "lastName": "B"}, headers=admin)
+    r = client.post("/api/users", json={"mobile": "92222", "firstName": "A", "lastName": "B"}, headers=admin)
     assert r.status_code == 422
-    r = client.post("/api/users", json={"mobile": "9222222222", "password": "LongEnough1", "admin": True, "firstName": "Second", "lastName": "Admin"}, headers=admin)
+    r = client.post("/api/users", json={"mobile": "9222222222", "admin": True, "firstName": "Second", "lastName": "Admin"}, headers=admin)
     assert r.status_code == 200 and r.json()["data"]["role"] == "admin"
     assert "passwordHash" not in json.dumps(client.get("/api/users", headers=admin).json())
 
 
 def test_volunteer_permissions(client, admin):
     vol = client.post("/api/people", json=person_payload("Val", "Unteer", "val@example.com", "9333333333"), headers=admin).json()["data"]
-    r = client.post("/api/users", json={"mobile": "9333333333", "password": "Volunteer@1", "permissions": ["attendance:read", "attendance:write"], "personId": vol["id"]}, headers=admin)
+    r = client.post("/api/users", json={"mobile": "9333333333", "permissions": ["attendance:read", "attendance:write"], "personId": vol["id"]}, headers=admin)
     assert r.status_code == 200 and r.json()["data"]["role"] == "volunteer"
-    assert client.post("/api/auth/user/login", json={"mobile": "9333333333", "password": "Volunteer@1"}).status_code == 403
-    v = login(client, "9333333333", "Volunteer@1", "volunteer")
+    assert otp_login(client, "9333333333", "user").status_code == 403
+    v = login(client, "9333333333", "volunteer")
     ev = client.post("/api/events", json=event_payload("Service", start=TODAY), headers=admin).json()["data"]
     assert client.get("/api/people", headers=v).status_code == 200
     assert client.post(f"/api/attendance/events/{ev['id']}", json={"eventId": ev["id"], "personIds": [vol["id"]]}, headers=v).status_code == 200
@@ -343,8 +420,8 @@ def test_push_notifications_flow(client, admin, monkeypatch):
 
 def test_write_permission_implies_read(client, admin):
     vol = client.post("/api/people", json=person_payload("Wri", "Ter", "w@example.com", "9666666666"), headers=admin).json()["data"]
-    client.post("/api/users", json={"mobile": "9666666666", "password": "Volunteer@1", "permissions": ["attendance:write", "events:write"], "personId": vol["id"]}, headers=admin)
-    v = login(client, "9666666666", "Volunteer@1", "volunteer")
+    client.post("/api/users", json={"mobile": "9666666666", "permissions": ["attendance:write", "events:write"], "personId": vol["id"]}, headers=admin)
+    v = login(client, "9666666666", "volunteer")
     ev = client.post("/api/events", json=event_payload("Service", start=TODAY), headers=v)
     assert ev.status_code == 200
     assert client.get("/api/events", headers=v).status_code == 200

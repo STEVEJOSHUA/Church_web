@@ -4,7 +4,7 @@ export const PEOPLE_IMPORT_COLUMNS = [
   "firstName",
   "lastName",
   "email",
-  "password",
+  "allowLogin",
   "phone",
   "mobilePhone",
   "birthDate",
@@ -22,7 +22,7 @@ export const PEOPLE_IMPORT_COLUMNS = [
   "notes",
 ] as const;
 
-export const PEOPLE_EXPORT_COLUMNS = PEOPLE_IMPORT_COLUMNS.filter((c) => c !== "password");
+export const PEOPLE_EXPORT_COLUMNS = PEOPLE_IMPORT_COLUMNS.filter((c) => c !== "allowLogin");
 
 export function downloadPeopleBulkImportTemplate(): void {
   const headers = [...PEOPLE_IMPORT_COLUMNS];
@@ -30,7 +30,7 @@ export function downloadPeopleBulkImportTemplate(): void {
     "Jane",
     "Doe",
     "jane.doe@example.com",
-    "ChooseAStrongPassword1",
+    "yes",
     "555-0100",
     "",
     "1990-05-15",

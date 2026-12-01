@@ -8,14 +8,14 @@ export default function Terms() {
     <LegalLayout title="Terms of Use" intro={`These terms apply to everyone who uses the ${churchName} portal. By signing in you agree to them.`}>
       <LegalSection title="1. Who can use the portal">
         <p>
-          Accounts are created by the church office for members, volunteers and staff. Your account is personal: do not share your password or
+          Accounts are created by the church office for members, volunteers and staff. Your account is personal: never share a sign-in code or
           let others use your login. Children use the portal only through a parent or guardian.
         </p>
       </LegalSection>
 
       <LegalSection title="2. Keeping your account safe">
         <ul>
-          <li>Use a password of at least 8 characters that you do not use elsewhere.</li>
+          <li>Never share a one-time sign-in code. The church office will never ask you for one.</li>
           <li>Sign out on shared devices; signing out also stops notifications on that device.</li>
           <li>Tell the church office straight away if you think someone else has used your account.</li>
         </ul>

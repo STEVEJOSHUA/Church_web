@@ -8,7 +8,7 @@ Three automated layers plus this catalogue for manual acceptance testing.
 | Frontend unit | `cd client && npm test` | 11 | ✅ 11 passed |
 | End-to-end browser | `cd client && npm run test:e2e` | 37 | ✅ 37 passed |
 
-**Running end-to-end tests:** start the API and the frontend, load demo data (`python seed_static.py` – test environments only) and set `E2E_ADMIN_PASSWORD` (and `E2E_BASE_URL` if not `http://127.0.0.1:8040`). Tests use the installed Google Chrome; set `E2E_BROWSER_CHANNEL=` (empty) to use Playwright's bundled Chromium after `npx playwright install chromium`. The HTML report is written to `client/e2e-report/`.
+**Running end-to-end tests:** start the API and the frontend, load demo data (`python seed_static.py` – test environments only) and run the API with `ENVIRONMENT=development OTP_DELIVERY_MODE=console OTP_SMS_ENABLED=true` so the tests can read sign-in codes from `/api/auth/dev/otp` (set `E2E_BASE_URL` / `E2E_API_URL` if not `http://127.0.0.1:8040` / `http://127.0.0.1:8050/api`). Tests use the installed Google Chrome; set `E2E_BROWSER_CHANNEL=` (empty) to use Playwright's bundled Chromium after `npx playwright install chromium`. The HTML report is written to `client/e2e-report/`.
 
 Legend for **Automated by**: `B:` backend test name in `server/tests`, `U:` unit test in `client/src/test`, `E:` end-to-end case ID in `client/e2e`.
 
@@ -25,12 +25,16 @@ Legend for **Automated by**: `B:` backend test name in `server/tests`, `U:` unit
 
 | ID | Steps | Expected | Automated by |
 |---|---|---|---|
-| AUTH-01 | Sign in with the wrong password | "Invalid mobile number or password" | E: TC-PUB-06, B: `test_login_rules_and_rate_limit` |
-| AUTH-02 | Fail 5 times in 5 minutes | Sign-in blocked with "try again in N minutes" | B: `test_login_rules_and_rate_limit` |
+| AUTH-01 | Enter a wrong one-time code | "Incorrect code. N attempts left"; still on sign-in page; no password field exists | E: TC-PUB-06, B: `test_otp_wrong_code_lockout_and_single_use` |
+| AUTH-02 | 5 wrong codes; resend within 60 s; more than 5 codes an hour | Code cancelled; "Please wait N seconds"; "Too many codes requested" | B: `test_otp_wrong_code_lockout_and_single_use`, `test_otp_resend_cooldown_and_hourly_cap` |
+| AUTH-09 | Request a code for an unknown number | Same response as a real account (no membership leak) | B: `test_otp_unknown_account_is_indistinguishable` |
+| AUTH-10 | Code older than 5 minutes, or reused | Refused | B: `test_otp_expired_code_rejected`, `test_otp_wrong_code_lockout_and_single_use` |
+| AUTH-11 | SMS fails or "send to my email instead" | Code goes to the email on file | B: `test_otp_email_channel_and_sms_fallback` |
+| AUTH-12 | Invalid mobile/email typed | Caught before any code is sent | E: TC-PUB-09 |
 | AUTH-03 | Use the wrong portal (e.g. member on admin sign-in) | Message pointing to the correct sign-in | B: `test_login_by_email_and_wrong_portal_messages` |
 | AUTH-04 | Sign in with email instead of mobile | Works | B: `test_login_by_email_and_wrong_portal_messages` |
-| AUTH-05 | Admin deactivates a signed-in user | That user is signed out on their next action | B: `test_deactivation_and_password_change_revoke_tokens` |
-| AUTH-06 | User changes password | Other devices are signed out; this device stays signed in | B: `test_deactivation_and_password_change_revoke_tokens`, `test_refresh_token_revoked_after_password_change` |
+| AUTH-05 | Admin deactivates a signed-in user | That user is signed out on their next action | B: `test_deactivation_revokes_tokens` |
+| AUTH-06 | Admin changes a user's role | Their existing sessions end | B: `test_refresh_token_revoked_after_role_change` |
 | AUTH-07 | Member opens any `/admin` page or admin API | Redirected / refused (403) | E: TC-MEM-04, B: `test_member_is_refused_on_every_admin_endpoint` |
 | AUTH-08 | Admin tries to remove their own access or the last admin | Refused with a clear message | B: `test_admin_safety_rails`, `test_last_admin_cannot_be_removed_by_another_admin` |
 
@@ -38,7 +42,7 @@ Legend for **Automated by**: `B:` backend test name in `server/tests`, `U:` unit
 
 | ID | Steps | Expected | Automated by |
 |---|---|---|---|
-| PPL-01 | Create a person with a member portal password | Person and login created together; member can sign in | E: TC-ADM-02, B: `test_member_access_is_scoped` |
+| PPL-01 | Create a person with "Allow sign-in" ticked | Person and login created together; member signs in with a code | E: TC-ADM-02, B: `test_member_access_is_scoped` |
 | PPL-02 | Create a child with no email or phone | Saved | U: form validation, B: `test_person_crud_search_and_duplicates` |
 | PPL-03 | Create two people with the same email | Second one refused | B: `test_person_crud_search_and_duplicates` |
 | PPL-04 | Search by full name or part of a phone number | Correct person found | B: `test_person_crud_search_and_duplicates`, `test_global_search` |

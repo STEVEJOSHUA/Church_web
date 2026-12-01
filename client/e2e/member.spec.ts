@@ -39,12 +39,13 @@ test.describe("members and volunteers", () => {
     await expect(page).toHaveURL(/\/admin\/login/);
   });
 
-  test("TC-MEM-05 profile offers notifications and password change", async ({ page }) => {
+  test("TC-MEM-05 profile offers notifications and explains code sign-in", async ({ page }) => {
     await signIn(page, "user", MEMBER);
     await page.goto("/user/profile");
     await expect(page.getByText("This device", { exact: true })).toBeVisible();
     await expect(page.getByRole("switch", { name: /notifications on or off/i })).toBeVisible();
-    await expect(page.getByLabel("Current password")).toBeVisible();
+    await expect(page.getByText("How you sign in", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Current password")).toHaveCount(0);
   });
 
   test("TC-VOL-01 volunteer lands on an allowed area and sees only granted menus @mobile", async ({ page }) => {

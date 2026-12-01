@@ -4,6 +4,7 @@ import { API_ENDPOINTS } from "@/utils/constants";
 export interface AppUser {
   id: string;
   mobile: string;
+  email?: string | null;
   admin: boolean;
   volunteer?: boolean;
   permissions?: string[];
@@ -27,7 +28,7 @@ export const usersAPI = {
 
   create: async (body: {
     mobile: string;
-    password: string;
+    email?: string;
     admin: boolean;
     volunteer?: boolean;
     permissions?: string[];
@@ -43,7 +44,7 @@ export const usersAPI = {
     id: string,
     body: Partial<{
       mobile: string;
-      password: string;
+      email: string;
       admin: boolean;
       volunteer?: boolean;
       permissions?: string[];

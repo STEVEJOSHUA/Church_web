@@ -22,7 +22,7 @@ export default function PrivacyPolicy() {
           <li><strong>Directory details:</strong> name, gender, date of birth, wedding date, marital status, address, phone, email, photo and household relationships.</li>
           <li><strong>Church life:</strong> groups and ministries, event RSVPs, attendance check-ins, tasks, baptism certificate (if provided) and notes kept by the church office.</li>
           <li><strong>Prayer and blessing requests</strong> you write, and the replies you receive.</li>
-          <li><strong>Account details:</strong> mobile number, email, an encrypted (hashed) password, last sign-in time and your role.</li>
+          <li><strong>Account details:</strong> mobile number, email, last sign-in time and your role. We do not store passwords: you sign in with one-time codes.</li>
           <li><strong>Device details:</strong> if you turn on notifications, a push address for your browser; your theme choice and sign-in session are kept on your own device.</li>
         </ul>
         <p>We do not use advertising, analytics trackers or third-party marketing cookies.</p>
@@ -57,9 +57,9 @@ export default function PrivacyPolicy() {
 
       <LegalSection title="6. Where it is stored and how it is protected">
         <p>
-          Data is stored on Amazon Web Services (Asia Pacific – Mumbai region by default) using encrypted connections (HTTPS). Passwords are
-          never stored in readable form. Baptism certificates are stored privately and can only be downloaded by signed-in authorised users.
-          Access is role-based, and sessions end automatically when an account is deactivated or a password changes.
+          Data is stored on Amazon Web Services (Asia Pacific – Mumbai region by default) using encrypted connections (HTTPS). One-time sign-in
+          codes are stored only as a secure hash and expire after a few minutes. Sign-in codes are delivered by Amazon SNS (text message) or Amazon SES (email). Baptism certificates are stored privately and can only be downloaded by signed-in authorised users.
+          Access is role-based, and sessions end automatically when an account is deactivated or its role changes.
         </p>
       </LegalSection>
 

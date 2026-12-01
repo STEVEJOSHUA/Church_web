@@ -96,10 +96,7 @@ apiClient.interceptors.response.use(
     }
     const status = error.response?.status;
     const reqUrl = originalRequest.url || "";
-    const isAuthLogin =
-      reqUrl.includes("/auth/admin/login") ||
-      reqUrl.includes("/auth/user/login") ||
-      reqUrl.includes("/auth/volunteer/login");
+    const isAuthLogin = /\/auth\/(admin|user|volunteer)\/otp\//.test(reqUrl) || reqUrl.includes("/auth/refresh");
 
     if (status === 401 && isAuthLogin) {
       return Promise.reject(new Error(pickErrorMessage(error)));

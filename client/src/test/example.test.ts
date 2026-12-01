@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { describePermissions, digitsOnly, hasPermission, withAttendanceDirectory } from "@/utils/permissions";
-import { householdPayloadSchema, loginFormSchema, personPayloadSchema, portalPasswordSchema } from "@/utils/formValidation";
+import { householdPayloadSchema, loginIdentifierSchema, otpCodeSchema, personPayloadSchema } from "@/utils/formValidation";
 
 const person = {
   firstName: "Grace",
@@ -68,9 +68,14 @@ describe("form validation", () => {
     expect(householdPayloadSchema.safeParse({ ...base, headOfHousehold: "" }).success).toBe(false);
   });
 
-  it("enforces password length and login fields", () => {
-    expect(portalPasswordSchema.safeParse("short").success).toBe(false);
-    expect(portalPasswordSchema.safeParse("LongEnough1").success).toBe(true);
-    expect(loginFormSchema.safeParse({ mobile: "", password: "" }).success).toBe(false);
+  it("validates sign-in identifiers and one-time codes", () => {
+    expect(loginIdentifierSchema.safeParse({ mobile: "" }).success).toBe(false);
+    expect(loginIdentifierSchema.safeParse({ mobile: "12345" }).success).toBe(false);
+    expect(loginIdentifierSchema.safeParse({ mobile: "+91 91768 79192" }).success).toBe(true);
+    expect(loginIdentifierSchema.safeParse({ mobile: "member@example.com" }).success).toBe(true);
+    expect(loginIdentifierSchema.safeParse({ mobile: "not-an-email@" }).success).toBe(false);
+    expect(otpCodeSchema.safeParse("123456").success).toBe(true);
+    expect(otpCodeSchema.safeParse("12345").success).toBe(false);
+    expect(otpCodeSchema.safeParse("12a456").success).toBe(false);
   });
 });

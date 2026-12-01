@@ -1,10 +1,7 @@
 import { ReactNode, useState } from "react";
-import { Bell, BellOff, BellRing, Download, KeyRound, Share, SquarePlus } from "lucide-react";
+import { Bell, BellOff, BellRing, Download, Share, SquarePlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { authAPI } from "@/api/auth";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -153,13 +150,8 @@ export function NotificationsButton() {
 export function useDeviceMenu(): { items: ReactNode; overlays: ReactNode } {
   const { showInstall, run, helpDialog } = useInstallAction();
   const [notifOpen, setNotifOpen] = useState(false);
-  const [passwordOpen, setPasswordOpen] = useState(false);
   const items = (
     <>
-      <DropdownMenuItem onSelect={() => setPasswordOpen(true)}>
-        <KeyRound className="mr-2 h-4 w-4" />
-        Change password
-      </DropdownMenuItem>
       <DropdownMenuItem onSelect={() => setNotifOpen(true)}>
         <Bell className="mr-2 h-4 w-4" />
         Notification settings
@@ -175,7 +167,6 @@ export function useDeviceMenu(): { items: ReactNode; overlays: ReactNode } {
   const overlays = (
     <>
       {helpDialog}
-      <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
       <Dialog open={notifOpen} onOpenChange={setNotifOpen}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
@@ -196,81 +187,5 @@ export function DeviceCard() {
       <NotificationsPanel />
       <InstallAppButton variant="full" className="w-full" />
     </div>
-  );
-}
-
-export function ChangePasswordForm({ onDone }: { onDone?: () => void }) {
-  const [current, setCurrent] = useState("");
-  const [next, setNext] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    if (next.length < 8) return setError("New password must be at least 8 characters");
-    if (next !== confirm) return setError("The new passwords do not match");
-    setSaving(true);
-    try {
-      await authAPI.changePassword(current, next);
-      toast.success("Password changed. Other devices have been signed out.");
-      setCurrent("");
-      setNext("");
-      setConfirm("");
-      onDone?.();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not change password");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <form onSubmit={submit} className="space-y-3">
-      <input type="text" name="username" autoComplete="username" className="sr-only" tabIndex={-1} aria-hidden="true" readOnly value="" />
-      <div className="space-y-1.5">
-        <Label htmlFor="current-password">Current password</Label>
-        <Input id="current-password" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="new-password">New password</Label>
-        <Input id="new-password" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} required />
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="confirm-password">Confirm new password</Label>
-        <Input id="confirm-password" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
-      </div>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <Button type="submit" disabled={saving} className="w-full">
-        {saving ? "Saving…" : "Change password"}
-      </Button>
-    </form>
-  );
-}
-
-export function ChangePasswordDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Change password</DialogTitle>
-          <DialogDescription>Use at least 8 characters. You will stay signed in on this device.</DialogDescription>
-        </DialogHeader>
-        <ChangePasswordForm onDone={() => onOpenChange(false)} />
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-export function ChangePasswordButton() {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button variant="ghost" size="icon" aria-label="Change password" title="Change password" onClick={() => setOpen(true)}>
-        <KeyRound className="h-5 w-5" />
-      </Button>
-      <ChangePasswordDialog open={open} onOpenChange={setOpen} />
-    </>
   );
 }

@@ -68,7 +68,7 @@ export const peopleAPI = {
     return apiClient.get(`${API_ENDPOINTS.PEOPLE}/${id}`);
   },
 
-  create: async (person: Partial<Person> & { portalPassword?: string }): Promise<{ success: boolean; data: Person; message: string }> => {
+  create: async (person: Partial<Person> & { portalAccess?: boolean }): Promise<{ success: boolean; data: Person; message: string }> => {
     return apiClient.post(API_ENDPOINTS.PEOPLE, person);
   },
 
@@ -76,7 +76,7 @@ export const peopleAPI = {
     return apiClient.put(`${API_ENDPOINTS.PEOPLE}/${id}`, person);
   },
 
-  savePortalAccount: async (id: string, body: { password?: string; mobile?: string }): Promise<{ success: boolean; data: unknown; message: string }> => {
+  savePortalAccount: async (id: string, body: { mobile?: string } = {}): Promise<{ success: boolean; data: unknown; message: string }> => {
     return apiClient.put(`${API_ENDPOINTS.PEOPLE}/${id}/portal-account`, body);
   },
 

@@ -6,7 +6,6 @@ from pydantic import BaseModel, Field
 
 class UserCreate(BaseModel):
     mobile: str = Field(..., min_length=10, max_length=20)
-    password: str = Field(..., min_length=8, max_length=200)
     admin: bool = False
     volunteer: bool = False
     permissions: List[str] = Field(default_factory=list)
@@ -19,7 +18,6 @@ class UserCreate(BaseModel):
 
 class UserUpdate(BaseModel):
     mobile: Optional[str] = Field(None, min_length=10, max_length=20)
-    password: Optional[str] = Field(None, min_length=8, max_length=200)
     admin: Optional[bool] = None
     volunteer: Optional[bool] = None
     permissions: Optional[List[str]] = None
@@ -46,5 +44,4 @@ class UserPublic(BaseModel):
 
 
 class PortalAccountRequest(BaseModel):
-    password: Optional[str] = Field(None, min_length=8, max_length=200)
     mobile: Optional[str] = None

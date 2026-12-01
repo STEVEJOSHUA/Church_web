@@ -23,7 +23,7 @@ test.describe("church office (admin)", () => {
     await dialog.getByLabel("First name", { exact: true }).fill("Test");
     await dialog.getByLabel("Last name", { exact: true }).fill(`Member${suffix}`);
     await dialog.getByLabel("Email", { exact: true }).fill(`test${suffix}@example.com`);
-    await dialog.getByLabel(/Member portal password/).fill("Welcome@2026");
+    await dialog.getByLabel("Allow sign-in to the member portal").check();
     await dialog.getByLabel("Phone", { exact: true }).fill(mobile);
     await dialog.getByLabel("Mobile", { exact: true }).fill(mobile);
     await dialog.getByLabel("Birth date", { exact: true }).fill("1990-05-05");
@@ -33,7 +33,7 @@ test.describe("church office (admin)", () => {
     await dialog.getByLabel("ZIP", { exact: true }).fill("600001");
     await dialog.getByRole("button", { name: /^(create|save)/i }).last().click();
     await expectToast(page, "Person created");
-    await signIn(page, "user", { mobile, password: "Welcome@2026" });
+    await signIn(page, "user", { mobile });
     await expect(page).toHaveURL(/\/user\/dashboard/);
   });
 

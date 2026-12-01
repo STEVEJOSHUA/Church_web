@@ -46,7 +46,6 @@ export default function Volunteers() {
   const [editingUser, setEditingUser] = useState<AppUser | null>(null);
   const [form, setForm] = useState({
     personId: "",
-    password: "",
     permissions: [] as string[],
     isActive: true,
   });
@@ -79,7 +78,7 @@ export default function Volunteers() {
   const portalMobile = digitsOnly(selectedPerson?.mobilePhone || selectedPerson?.phone || "");
 
   const resetForm = () => {
-    setForm({ personId: "", password: "", permissions: [], isActive: true });
+    setForm({ personId: "", permissions: [], isActive: true });
     setEditingUser(null);
     setFieldErrors({});
   };
@@ -117,7 +116,6 @@ export default function Volunteers() {
     setFieldErrors({});
     setForm({
       personId: u.personId || "",
-      password: "",
       permissions: u.permissions || [],
       isActive: u.isActive,
     });
@@ -161,7 +159,6 @@ export default function Volunteers() {
         permissions,
         personId: form.personId,
         isActive: form.isActive,
-        password: form.password,
       };
       const v = validateWithFields(adminUserUpdateSchema, validationPayload);
       if (v.ok === false) {
@@ -177,7 +174,6 @@ export default function Volunteers() {
         lastName,
         personId: form.personId,
       };
-      if (form.password.trim()) body.password = form.password;
       setFieldErrors({});
       updateMutation.mutate({ id: target.id, body });
       return;
@@ -189,7 +185,6 @@ export default function Volunteers() {
     }
     const body = {
       mobile: portalMobile,
-      password: form.password,
       admin: false,
       volunteer: true,
       permissions,
@@ -234,7 +229,7 @@ export default function Volunteers() {
       <Card>
         <CardHeader>
           <CardTitle>Assigned volunteers</CardTitle>
-          <CardDescription>Each volunteer signs in with their own mobile number and password.</CardDescription>
+          <CardDescription>Each volunteer signs in with a one-time code sent to their own mobile number or email.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <QueryState
@@ -335,22 +330,6 @@ export default function Volunteers() {
                   This person already has a portal account. Saving will convert it to a volunteer.
                 </p>
               )}
-            </div>
-            <div>
-              <Label>
-                {editingUser || existingForPerson ? "New password (optional)" : "Password"}
-              </Label>
-              <Input
-                type="password"
-                autoComplete="new-password"
-                value={form.password}
-                onChange={(e) => {
-                  setForm({ ...form, password: e.target.value });
-                  setFieldErrors((p) => withoutFieldErrors(p, "password"));
-                }}
-                className={cn(fieldErrors.password && "border-destructive")}
-              />
-              <FieldError message={fieldErrors.password} />
             </div>
             <div className="flex items-center justify-between">
               <Label>Active</Label>
