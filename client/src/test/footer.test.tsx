@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { SiteFooter } from "@/components/SiteFooter";
 
 describe("SiteFooter", () => {
-  it("links every legal page and credits Astraalis AI", () => {
+  it("links every legal page", () => {
     render(
       <MemoryRouter>
         <SiteFooter />
@@ -20,6 +20,6 @@ describe("SiteFooter", () => {
     for (const [label, href] of Object.entries(expected)) {
       expect(screen.getByRole("link", { name: label }).getAttribute("href")).toBe(href);
     }
-    expect(screen.getByRole("link", { name: /developed by astraalis ai/i }).getAttribute("href")).toBe("/developed-by");
+    expect(screen.getAllByRole("link")).toHaveLength(Object.keys(expected).length);
   });
 });

@@ -65,7 +65,6 @@ Legend: ✅ done and verified · ⚠️ known limitation · ⏳ to do
 - ✅ **Fresh install verified empty:** new database + `create_admin.py` → 1 user, every other table 0; no sample data in the frontend (removed last hardcoded church-name fallback)
 - ✅ **"Black on full screen" fixed:** app followed the computer's dark mode; now light by default (dark still available). Backdrop recoloured to church navy/gold; low-contrast church name on dark sign-in fixed; headline animation starts visible
 - ✅ **Legal pages:** Privacy Policy, Terms of Use, Data Protection (DPDP Act 2023), Cookies & Local Storage, Accessibility Statement – church contact details pulled from Settings
-- ✅ **Developed by Astraalis AI** page + footer credit on every screen; logo placeholder at `client/public/astraalis-logo.svg`
 - ✅ Footer with legal links on landing, sign-in screens and all three portals; "By signing in you agree…" on sign-in
 - ✅ **Bugs found and fixed in the audit:**
   - Households could only be created through Marriage → added "Add household"
@@ -93,7 +92,6 @@ Legend: ✅ done and verified · ⚠️ known limitation · ⏳ to do
 - ⚠️ Lists are read with full-table scans – ideal for a church (hundreds to a few thousand people); revisit with DynamoDB indexes above ~20k people.
 - ⚠️ iPhone push requires iOS 16.4+ and the app added to the Home Screen first (Apple restriction).
 - ⚠️ Legal page text is a well-structured template for a church in India; the church should have it reviewed by its legal adviser.
-- ⚠️ Astraalis AI logo is a placeholder until the real file replaces `client/public/astraalis-logo.svg`.
 
 ## Test log (22 Nov 2026)
 - Backend: **27/27 tests pass** (7 data-layer + 20 API), with deprecation warnings treated as errors

@@ -12,8 +12,8 @@ export default function PrivacyPolicy() {
       <LegalSection title="1. Who is responsible">
         <p>
           {churchName} decides why and how your information is used and is responsible for it (the "data fiduciary" under India's Digital
-          Personal Data Protection Act, 2023). The portal was built by Astraalis AI and is hosted on Amazon Web Services; they process data
-          only on the church's instructions.
+          Personal Data Protection Act, 2023). The portal is hosted on Amazon Web Services, which processes data only on the church's
+          instructions.
         </p>
       </LegalSection>
 

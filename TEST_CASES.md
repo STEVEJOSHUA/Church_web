@@ -92,7 +92,7 @@ Legend for **Automated by**: `B:` backend test name in `server/tests`, `U:` unit
 |---|---|---|---|
 | FIL-01 | Upload a baptism certificate | Stored privately; downloadable only through the signed-in API | B: `test_private_certificate_upload` |
 | FIL-02 | Upload a fake image or an oversized file | Refused (400 / 413) | B: `test_private_certificate_upload`, `test_image_upload_and_member_profile_photo` |
-| PRV-01 | Open Privacy, Terms, Data Protection, Cookies, Accessibility, Developed by | Pages render with the church's contact details | E: TC-PUB-03, U: footer |
+| PRV-01 | Open Privacy, Terms, Data Protection, Cookies, Accessibility | Pages render with the church's contact details | E: TC-PUB-03, U: footer |
 
 ## 8. App install and notifications
 

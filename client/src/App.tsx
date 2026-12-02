@@ -46,7 +46,6 @@ const Terms = lazy(() => import("./pages/legal/Terms"));
 const DataProtection = lazy(() => import("./pages/legal/DataProtection"));
 const CookiesPage = lazy(() => import("./pages/legal/Cookies"));
 const AccessibilityPage = lazy(() => import("./pages/legal/Accessibility"));
-const DevelopedBy = lazy(() => import("./pages/legal/DevelopedBy"));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -213,7 +212,6 @@ const App = () => (
             <Route path="/data-protection" element={<DataProtection />} />
             <Route path="/cookies" element={<CookiesPage />} />
             <Route path="/accessibility" element={<AccessibilityPage />} />
-            <Route path="/developed-by" element={<DevelopedBy />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
           </Suspense>

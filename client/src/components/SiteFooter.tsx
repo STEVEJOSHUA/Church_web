@@ -9,24 +9,6 @@ const LEGAL_LINKS = [
   { to: "/accessibility", label: "Accessibility" },
 ];
 
-export function DeveloperCredit({ className, tone = "default" }: { className?: string; tone?: "default" | "inverse" }) {
-  return (
-    <Link
-      to="/developed-by"
-      className={cn(
-        "inline-flex items-center gap-2 rounded-md text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        tone === "inverse" ? "text-white/75 hover:text-white" : "text-muted-foreground hover:text-foreground",
-        className
-      )}
-    >
-      <img src="/astraalis-logo.svg" alt="" width={18} height={18} className="h-[18px] w-[18px] rounded" />
-      <span>
-        Developed by <span className="font-semibold">Astraalis AI</span>
-      </span>
-    </Link>
-  );
-}
-
 export function SiteFooter({ tone = "default", className }: { tone?: "default" | "inverse"; className?: string }) {
   const inverse = tone === "inverse";
   return (
@@ -37,7 +19,7 @@ export function SiteFooter({ tone = "default", className }: { tone?: "default" |
         className
       )}
     >
-      <div className="mx-auto flex max-w-6xl flex-col items-center gap-3 px-4 sm:flex-row sm:justify-between">
+      <div className="mx-auto flex max-w-6xl justify-center px-4">
         <nav aria-label="Legal" className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs">
           {LEGAL_LINKS.map((l) => (
             <Link
@@ -52,7 +34,6 @@ export function SiteFooter({ tone = "default", className }: { tone?: "default" |
             </Link>
           ))}
         </nav>
-        <DeveloperCredit tone={tone} />
       </div>
     </footer>
   );

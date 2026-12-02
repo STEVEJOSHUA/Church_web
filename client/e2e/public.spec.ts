@@ -25,22 +25,14 @@ test.describe("public pages", () => {
     ["/data-protection", "Data Protection & Your Rights"],
     ["/cookies", "Cookies & Local Storage"],
     ["/accessibility", "Accessibility Statement"],
-    ["/developed-by", "Developed by Astraalis AI"],
   ] as const) {
     test(`TC-PUB-03 ${path} renders @mobile`, async ({ page }) => {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
-      await expect(page.getByRole("link", { name: /Developed by Astraalis AI/ })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Privacy Policy" }).first()).toBeVisible();
       await expectNoHorizontalScroll(page);
     });
   }
-
-  test("TC-PUB-04 developed-by page shows the Astraalis AI logo", async ({ page }) => {
-    await page.goto("/developed-by");
-    const logo = page.getByRole("img", { name: "Astraalis AI logo" });
-    await expect(logo).toBeVisible();
-    expect(await logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-  });
 
   test("TC-PUB-05 sign-in screens link to legal pages and back to portals", async ({ page }) => {
     await page.goto("/user/login");

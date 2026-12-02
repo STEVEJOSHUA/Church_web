@@ -26,8 +26,6 @@ cp .env.example .env.production
 | `VITE_API_BASE_URL` | `https://api.yourchurch.org/api` | Backend URL (must end in `/api`) |
 | `VITE_APP_NAME` | `St. Thomas Church` | Name used for the browser tab, installed app and home-screen icon |
 | `VITE_APP_SHORT_NAME` | `St. Thomas` | Label under the home-screen icon (optional) |
-| `VITE_DEVELOPER_URL` | `https://astraalis.ai` | Website link on the *Developed by* page (optional) |
-| `VITE_DEVELOPER_EMAIL` | `hello@astraalis.ai` | Contact on the *Developed by* page (optional) |
 
 The church name shown inside the app comes from **Settings → Church Information** and can be changed without rebuilding.
 
@@ -78,9 +76,8 @@ For S3 + CloudFront: set the error document / 403 and 404 responses to `/index.h
 
 ## Branding and legal pages
 
-- **Developer logo:** replace `public/astraalis-logo.svg` with the real Astraalis AI logo (keep the file name; a square SVG works best, or change the two `<img>` tags in `src/components/SiteFooter.tsx` and `src/pages/legal/DevelopedBy.tsx` if you use PNG).
 - **Church icon:** replace `public/icon-192.png`, `icon-512.png`, `icon-maskable-512.png` (keep sizes) and `favicon.svg`.
-- **Legal pages:** `/privacy`, `/terms`, `/data-protection`, `/cookies`, `/accessibility` and `/developed-by` are linked from every footer and sign-in screen. Church name, email, phone and address are filled in automatically from **Settings → Church Information**. The text is written for a church in India (DPDP Act 2023); have it reviewed by the church's legal adviser before going live and update `LEGAL_LAST_UPDATED` in `src/pages/legal/legalInfo.ts` after any change.
+- **Legal pages:** `/privacy`, `/terms`, `/data-protection`, `/cookies` and `/accessibility` are linked from every footer and sign-in screen. Church name, email, phone and address are filled in automatically from **Settings → Church Information**. The text is written for a church in India (DPDP Act 2023); have it reviewed by the church's legal adviser before going live and update `LEGAL_LAST_UPDATED` in `src/pages/legal/legalInfo.ts` after any change.
 - **Theme:** light by default for everyone; users can switch to dark with the moon button.
 
 ## Tests

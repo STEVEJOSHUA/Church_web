@@ -19,7 +19,7 @@ test.describe("responsive layout", () => {
   test("TC-RES-01 public pages fit every screen size", async ({ page }) => {
     for (const vp of VIEWPORTS) {
       await page.setViewportSize(vp);
-      for (const path of ["/", "/admin/login", "/privacy", "/developed-by"]) {
+      for (const path of ["/", "/admin/login", "/privacy", "/terms"]) {
         await page.goto(path);
         await page.waitForLoadState("networkidle");
         await expectNoHorizontalScroll(page);
