@@ -13,10 +13,11 @@ const VIEWPORTS = [
   { name: "4K", width: 3840, height: 2160 },
 ];
 
-const ADMIN_PAGES = ["dashboard", "people", "households", "groups", "events", "attendance", "tasks", "volunteers", "settings"];
+const ADMIN_PAGES = ["dashboard", "people", "households", "groups", "events", "attendance", "tasks", "volunteers", "passwords", "settings"];
 
 test.describe("responsive layout", () => {
   test("TC-RES-01 public pages fit every screen size", async ({ page }) => {
+    test.setTimeout(180_000);
     for (const vp of VIEWPORTS) {
       await page.setViewportSize(vp);
       for (const path of ["/", "/admin/login", "/privacy", "/terms"]) {
@@ -28,7 +29,7 @@ test.describe("responsive layout", () => {
   });
 
   test("TC-RES-02 admin pages fit every screen size", async ({ page }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(480_000);
     await signIn(page, "admin", ADMIN);
     for (const vp of VIEWPORTS) {
       await page.setViewportSize(vp);

@@ -28,6 +28,7 @@ COLLECTIONS = (
     "areas",
     "push_subscriptions",
     "auth_codes",
+    "password_views",
 )
 
 VERSION_KEY = "_v"

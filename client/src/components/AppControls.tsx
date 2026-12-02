@@ -1,5 +1,5 @@
 import { ReactNode, useState } from "react";
-import { Bell, BellOff, BellRing, Download, Share, SquarePlus } from "lucide-react";
+import { Bell, BellOff, BellRing, Download, KeyRound, Share, SquarePlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { useInstallPrompt, usePushNotifications } from "@/hooks/usePwa";
 import { useChurchName } from "@/hooks/useChurchName";
 import { cn } from "@/lib/utils";
+import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 
 function useInstallAction() {
   const { showInstall, canPrompt, isIos, install } = useInstallPrompt();
@@ -150,8 +151,13 @@ export function NotificationsButton() {
 export function useDeviceMenu(): { items: ReactNode; overlays: ReactNode } {
   const { showInstall, run, helpDialog } = useInstallAction();
   const [notifOpen, setNotifOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const items = (
     <>
+      <DropdownMenuItem onSelect={() => setPasswordOpen(true)}>
+        <KeyRound className="mr-2 h-4 w-4" />
+        Change password
+      </DropdownMenuItem>
       <DropdownMenuItem onSelect={() => setNotifOpen(true)}>
         <Bell className="mr-2 h-4 w-4" />
         Notification settings
@@ -167,6 +173,7 @@ export function useDeviceMenu(): { items: ReactNode; overlays: ReactNode } {
   const overlays = (
     <>
       {helpDialog}
+      <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
       <Dialog open={notifOpen} onOpenChange={setNotifOpen}>
         <DialogContent className="max-w-sm">
           <DialogHeader>

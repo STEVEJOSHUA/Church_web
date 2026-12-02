@@ -23,6 +23,7 @@ interface AuthContextType {
   loading: boolean;
   requestCode: (identifier: string, portal: AuthPortal, channel?: "sms" | "email") => Promise<{ message: string; smsEnabled: boolean }>;
   verifyCode: (identifier: string, code: string, portal: AuthPortal) => Promise<void>;
+  passwordLogin: (identifier: string, password: string, portal: AuthPortal) => Promise<{ temporary: boolean }>;
   logout: () => Promise<void>;
   isAuthenticated: boolean;
 }
@@ -99,8 +100,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return { message: response.data?.message || response.message, smsEnabled: response.data?.smsEnabled !== false };
   };
 
-  const verifyCode = async (identifier: string, code: string, portal: AuthPortal) => {
-    const response = await authAPI.verifyCode(portal, identifier, code);
+  const startSession = (response: Awaited<ReturnType<typeof authAPI.verifyCode>>, portal: AuthPortal) => {
     if (response.success && response.data) {
       applyAuthPayload(response.data, portal);
       setUser({
@@ -112,6 +112,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         portal,
       });
     }
+  };
+
+  const verifyCode = async (identifier: string, code: string, portal: AuthPortal) => {
+    startSession(await authAPI.verifyCode(portal, identifier, code), portal);
+  };
+
+  const passwordLogin = async (identifier: string, password: string, portal: AuthPortal) => {
+    const response = await authAPI.passwordLogin(portal, identifier, password);
+    startSession(response, portal);
+    return { temporary: Boolean(response.data?.password_temporary) };
   };
 
   const logout = async () => {
@@ -131,6 +141,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         loading,
         requestCode,
         verifyCode,
+        passwordLogin,
         logout,
         isAuthenticated: !!user,
       }}

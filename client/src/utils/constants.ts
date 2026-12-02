@@ -10,6 +10,8 @@ export const API_ENDPOINTS = {
   AUTH: {
     OTP_REQUEST: (portal: string) => `/auth/${portal}/otp/request`,
     OTP_VERIFY: (portal: string) => `/auth/${portal}/otp/verify`,
+    PASSWORD_LOGIN: (portal: string) => `/auth/${portal}/password/login`,
+    PASSWORD_CHANGE: "/auth/password/change",
     REFRESH: "/auth/refresh",
     LOGOUT: "/auth/logout",
   },

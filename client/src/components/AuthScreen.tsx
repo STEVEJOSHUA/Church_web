@@ -1,6 +1,7 @@
 import { FormEvent, ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Church, AlertCircle, ChevronLeft, MailCheck } from "lucide-react";
+import { Church, AlertCircle, ChevronLeft, MailCheck, Eye, EyeOff } from "lucide-react";
+import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,7 +30,7 @@ type AuthScreenProps = {
 const RESEND_SECONDS = 60;
 
 export function AuthScreen({ portal, title, description, redirectTo, footer }: AuthScreenProps) {
-  const { requestCode, verifyCode } = useAuth();
+  const { requestCode, verifyCode, passwordLogin } = useAuth();
   const navigate = useNavigate();
   const [step, setStep] = useState<"identify" | "code">("identify");
   const [identifier, setIdentifier] = useState("");
@@ -40,6 +41,9 @@ export function AuthScreen({ portal, title, description, redirectTo, footer }: A
   const [loading, setLoading] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [smsEnabled, setSmsEnabled] = useState(true);
+  const [method, setMethod] = useState<"code" | "password">("code");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -74,7 +78,39 @@ export function AuthScreen({ portal, title, description, redirectTo, footer }: A
       return;
     }
     setFieldError("");
+    if (method === "password") {
+      await signInWithPassword();
+      return;
+    }
     await send();
+  };
+
+  const signInWithPassword = async () => {
+    if (!password) {
+      setFieldError("Enter your password");
+      return;
+    }
+    setServerError("");
+    setLoading(true);
+    try {
+      const { temporary } = await passwordLogin(identifier.trim(), password, portal);
+      if (temporary) {
+        toast.info("You're using a temporary password. Choose your own from Change password in your account menu.", { duration: 8000 });
+      }
+      navigate(redirectTo);
+    } catch (err: unknown) {
+      setServerError(err instanceof Error ? err.message : "Could not sign in. Please try again.");
+      setPassword("");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const switchMethod = () => {
+    setMethod((m) => (m === "code" ? "password" : "code"));
+    setPassword("");
+    setServerError("");
+    setFieldError("");
   };
 
   const submitCode = async (e?: FormEvent) => {
@@ -106,7 +142,18 @@ export function AuthScreen({ portal, title, description, redirectTo, footer }: A
     setFieldError("");
   };
 
-  const submitLabel = step === "identify" ? (loading ? "Sending code..." : "Send code") : loading ? "Signing in..." : "Verify and sign in";
+  const submitLabel =
+    step === "identify"
+      ? method === "password"
+        ? loading
+          ? "Signing in..."
+          : "Sign in"
+        : loading
+          ? "Sending code..."
+          : "Send code"
+      : loading
+        ? "Signing in..."
+        : "Verify and sign in";
 
   const churchName = useChurchName();
   return (
@@ -173,8 +220,43 @@ export function AuthScreen({ portal, title, description, redirectTo, footer }: A
                     }}
                     className={cn(fieldError && "border-destructive")}
                   />
+                  {method === "password" ? (
+                    <div className="space-y-2 pt-2">
+                      <Label htmlFor="password">Password</Label>
+                      <div className="relative">
+                        <Input
+                          id="password"
+                          type={showPassword ? "text" : "password"}
+                          autoComplete="current-password"
+                          value={password}
+                          onChange={(e) => {
+                            setPassword(e.target.value);
+                            setFieldError("");
+                          }}
+                          className={cn("pr-10", fieldError && !password && "border-destructive")}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((v) => !v)}
+                          className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground"
+                          aria-label={showPassword ? "Hide password" : "Show password"}
+                        >
+                          {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
                   <FieldError message={fieldError} />
-                  <p className="text-xs text-muted-foreground">We'll send you a one-time sign-in code. No password needed.</p>
+                  <p className="text-xs text-muted-foreground">
+                    {method === "password"
+                      ? "Forgot your password? Sign in with a one-time code instead, or ask the church office."
+                      : "We'll send you a one-time sign-in code. No password needed."}
+                  </p>
+                  <div className="text-center">
+                    <button type="button" onClick={switchMethod} className="text-sm font-medium text-primary hover:underline">
+                      {method === "password" ? "Use a one-time code instead" : "Sign in with a password instead"}
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-3">

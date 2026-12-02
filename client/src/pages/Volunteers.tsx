@@ -229,7 +229,7 @@ export default function Volunteers() {
       <Card>
         <CardHeader>
           <CardTitle>Assigned volunteers</CardTitle>
-          <CardDescription>Each volunteer signs in with a one-time code sent to their own mobile number or email.</CardDescription>
+          <CardDescription>Each volunteer signs in with a one-time code sent to their own mobile number or email, or with their password.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <QueryState

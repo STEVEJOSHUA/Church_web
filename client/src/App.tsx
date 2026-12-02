@@ -27,6 +27,7 @@ const Announcements = lazy(() => import("./pages/Announcements"));
 const Blessings = lazy(() => import("./pages/Blessings"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Volunteers = lazy(() => import("./pages/Volunteers"));
+const Passwords = lazy(() => import("./pages/Passwords"));
 const Marriage = lazy(() => import("./pages/Marriage"));
 const Areas = lazy(() => import("./pages/Areas"));
 const UserDashboard = lazy(() => import("./pages/user/UserDashboard"));
@@ -166,6 +167,7 @@ const App = () => (
                       <Route path="/announcements" element={<Announcements />} />
                       <Route path="/blessings" element={<Blessings />} />
                       <Route path="/volunteers" element={<Volunteers />} />
+                      <Route path="/passwords" element={<Passwords />} />
                       <Route path="/settings" element={<Settings />} />
                       <Route path="*" element={<NotFound />} />
                     </Routes>

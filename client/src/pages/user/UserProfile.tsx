@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Save, Download, ShieldCheck } from "lucide-react";
+import { Save, Download, ShieldCheck, KeyRound } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,11 +17,13 @@ import { QueryState } from "@/components/QueryState";
 import { FormSkeleton } from "@/components/PageSkeletons";
 import { SectionShell } from "@/components/section/SectionShell";
 import { DeviceCard } from "@/components/AppControls";
+import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 
 export default function UserProfile() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [isEditing, setIsEditing] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const [formData, setFormData] = useState({
     firstName: "",
     lastName: "",
@@ -317,10 +319,15 @@ export default function UserProfile() {
             <div className="flex items-start gap-3">
               <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
               <p>
-                There is no password to remember. Each time you sign in we send a one-time code to your mobile number, or to your email if you choose.
+                Sign in with a one-time code sent to your mobile number or email, or with your mobile number or email and your password.
               </p>
             </div>
             <p>Keep your email address above up to date so you can always receive your code. Never share a code with anyone, including church staff.</p>
+            <Button type="button" variant="outline" onClick={() => setPasswordOpen(true)}>
+              <KeyRound className="mr-2 h-4 w-4" />
+              Change password
+            </Button>
+            <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
           </CardContent>
         </Card>
       </div>

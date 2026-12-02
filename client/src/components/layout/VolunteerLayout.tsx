@@ -14,6 +14,7 @@ import {
   MapPin,
   Menu,
   Church,
+  KeyRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -23,6 +24,7 @@ import { useChurchName } from "@/hooks/useChurchName";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { InstallAppButton, NotificationsButton } from "@/components/AppControls";
+import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 import { PageEnter } from "@/components/PageHeader";
 import { CommandPalette } from "@/components/CommandPalette";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -99,6 +101,7 @@ export function VolunteerLayout({ children }: VolunteerLayoutProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
 
   const handleLogout = async () => {
     await logout();
@@ -131,6 +134,10 @@ export function VolunteerLayout({ children }: VolunteerLayoutProps) {
               <InstallAppButton />
               <NotificationsButton />
               <ThemeToggle />
+              <Button variant="ghost" size="icon" onClick={() => setPasswordOpen(true)} aria-label="Change password" title="Change password">
+                <KeyRound className="h-4 w-4" />
+              </Button>
+              <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
               <Button variant="outline" size="icon" className="sm:hidden" onClick={handleLogout} aria-label="Sign out">
                 <LogOut className="h-4 w-4" />
               </Button>

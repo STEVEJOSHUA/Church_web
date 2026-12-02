@@ -18,6 +18,7 @@ import {
   ChevronRight,
   Church,
   Settings,
+  KeyRound,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,7 @@ const navItems = [
   { icon: Megaphone, label: "Announcements", path: "/admin/announcements" },
   { icon: Heart, label: "Blessings", path: "/admin/blessings" },
   { icon: Shield, label: "Volunteers", path: "/admin/volunteers" },
+  { icon: KeyRound, label: "Passwords", path: "/admin/passwords" },
 ];
 
 export function AdminSidebar({

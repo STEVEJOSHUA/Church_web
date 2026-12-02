@@ -55,7 +55,7 @@ Useful flags: `--skip-frontend`, `--skip-backend`, `--bootstrap-admin <mobile> -
 
 ## Sign-in codes (OTP)
 
-Every sign-in is by a 6-digit code: no passwords. Codes expire after 5 minutes, allow 5 wrong tries, and can be resent once a minute (5 per hour).
+The main sign-in is a 6-digit code. Codes expire after 5 minutes, allow 5 wrong tries, and can be resent once a minute (5 per hour).
 
 **Email (Amazon SES)**
 1. The sender address must be verified (click the link AWS emails to it).
@@ -70,6 +70,16 @@ Every sign-in is by a 6-digit code: no passwords. Codes expire after 5 minutes, 
    python infra/deploy.py --profile church --church-name "Grace AG Church" --ses-from <sender-email> --sms-enabled true --sms-sender-id ABCDEF --sms-entity-id 1234567890123456789 --sms-template-id 1234567890123456789
    ```
 Until SMS is on, codes go to the person's email on file. People without an email cannot sign in until SMS works.
+
+## Passwords (second sign-in option)
+
+Members, volunteers and admins can also sign in with their mobile number or email plus a password.
+
+- Every new account gets a temporary password (4 letters + 4 digits). Admins see it on **Admin → Passwords** and give it to the person. Older accounts: press **Create passwords for N accounts** on that page.
+- People change their password from the account menu (**Change password**), or on the member Profile page.
+- Each password is kept twice: a scrypt hash used for sign-in, and a copy encrypted with the KMS key `alias/church-passwords` that admins can reveal. Every reveal, reset and creation is logged (table `church_password_views`) and listed on the same page.
+- 5 wrong passwords lock the account for 15 minutes; an admin reset or a code sign-in still works.
+- The KMS key is retained if the stack is deleted. Deleting it makes the stored passwords unreadable (sign-in by hash still works until passwords are reset). It costs about $1 a month.
 
 ## Emergency sign-in
 

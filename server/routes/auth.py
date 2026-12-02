@@ -3,12 +3,13 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from config.settings import settings
-from schemas.auth import OtpRequest, OtpVerifyRequest, RefreshTokenRequest
+from schemas.auth import OtpRequest, OtpVerifyRequest, PasswordChangeRequest, PasswordLoginRequest, RefreshTokenRequest
+from services import password_service
 from services.auth_service import _user_payload, create_tokens, refresh_access_token, update_last_login
 from services.otp_delivery import console_outbox
 from services.otp_service import OtpError, consume_code, find_user, request_code, user_key, verify_code
 from utils.client_ip import get_client_ip
-from utils.dependencies import get_db
+from utils.dependencies import get_current_user, get_db
 from utils.helpers import clean_id, prepare_response
 
 logger = logging.getLogger(__name__)
@@ -68,6 +69,35 @@ async def otp_verify(portal: str, body: OtpVerifyRequest, db=Depends(get_db)):
     tokens = await create_tokens(data)
     await update_last_login(db, data["user_id"])
     return prepare_response(tokens, "Signed in successfully")
+
+
+@router.post("/{portal}/password/login", response_model=dict)
+async def password_login(portal: str, body: PasswordLoginRequest, request: Request, db=Depends(get_db)):
+    if portal not in PORTALS or not settings.PASSWORD_LOGIN_ENABLED:
+        raise HTTPException(status_code=404, detail="Not found")
+    try:
+        user = await password_service.login(db, body.identifier, body.password, get_client_ip(request))
+    except OtpError as exc:
+        _raise(exc)
+    person = await db.people.find_one({"_id": user["personId"]}) if clean_id(user.get("personId")) else None
+    data = _user_payload(user, person)
+    problem = _portal_problem(portal, data)
+    if problem:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=problem)
+    tokens = await create_tokens(data)
+    tokens["password_temporary"] = bool(user.get("passwordTemporary"))
+    await update_last_login(db, data["user_id"])
+    return prepare_response(tokens, "Signed in successfully")
+
+
+@router.post("/password/change", response_model=dict)
+async def change_password(body: PasswordChangeRequest, db=Depends(get_db), current_user: dict = Depends(get_current_user)):
+    try:
+        password_service.validate_new_password(body.newPassword)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    await password_service.set_password(db, current_user["_id"], body.newPassword, temporary=False)
+    return prepare_response({"changed": True}, "Your password has been changed")
 
 
 @router.post("/refresh", response_model=dict)

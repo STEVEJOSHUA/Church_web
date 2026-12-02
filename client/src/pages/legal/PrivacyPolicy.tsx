@@ -22,7 +22,7 @@ export default function PrivacyPolicy() {
           <li><strong>Directory details:</strong> name, gender, date of birth, wedding date, marital status, address, phone, email, photo and household relationships.</li>
           <li><strong>Church life:</strong> groups and ministries, event RSVPs, attendance check-ins, tasks, baptism certificate (if provided) and notes kept by the church office.</li>
           <li><strong>Prayer and blessing requests</strong> you write, and the replies you receive.</li>
-          <li><strong>Account details:</strong> mobile number, email, last sign-in time and your role. We do not store passwords: you sign in with one-time codes.</li>
+          <li><strong>Account details:</strong> mobile number, email, last sign-in time and your role. If you use a password, it is stored encrypted; authorised church administrators can look it up or reset it to help you sign in, and every look-up is recorded.</li>
           <li><strong>Device details:</strong> if you turn on notifications, a push address for your browser; your theme choice and sign-in session are kept on your own device.</li>
         </ul>
         <p>We do not use advertising, analytics trackers or third-party marketing cookies.</p>

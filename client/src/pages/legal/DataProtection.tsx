@@ -13,7 +13,7 @@ export default function DataProtection() {
           <li><strong>Purpose:</strong> we collect only what the church needs for membership, pastoral care and ministry.</li>
           <li><strong>Accuracy:</strong> you and the church office can correct your details at any time.</li>
           <li><strong>Minimum access:</strong> volunteers see only the areas assigned to them.</li>
-          <li><strong>Security:</strong> encrypted connections, password-free sign-in with short-lived one-time codes, private document storage and automatic session revocation.</li>
+          <li><strong>Security:</strong> encrypted connections, sign-in with short-lived one-time codes or an encrypted password, private document storage and automatic session revocation.</li>
           <li><strong>No sale:</strong> your data is never sold or used for advertising.</li>
         </ul>
       </LegalSection>

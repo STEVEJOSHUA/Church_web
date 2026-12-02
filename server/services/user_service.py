@@ -1,5 +1,7 @@
 from typing import Any, Dict, List, Optional
 
+from config.settings import settings
+from services.password_service import assign_temporary_password
 from utils.authz import normalize_permissions, user_doc_is_admin, user_doc_is_volunteer
 from utils.helpers import clean_id, get_current_timestamp
 
@@ -14,7 +16,9 @@ def serialize_user(doc: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     out = dict(doc)
     out["id"] = str(out.pop("_id"))
     out["personId"] = clean_id(out.get("personId"))
-    out.pop("passwordHash", None)
+    out["hasPassword"] = bool(out.pop("passwordHash", None))
+    out.pop("passwordEnc", None)
+    out["passwordTemporary"] = bool(out.get("passwordTemporary"))
     out.pop("tokenVersion", None)
     out["email"] = out.get("emailNormalized")
     out["admin"] = user_doc_is_admin(out)
@@ -100,6 +104,8 @@ async def create_user(db, data: Dict[str, Any]) -> Dict:
     if pid:
         doc["personId"] = pid
     result = await db.users.insert_one(doc)
+    if settings.PASSWORD_LOGIN_ENABLED:
+        await assign_temporary_password(db, result.inserted_id)
     return await get_user_by_id(db, result.inserted_id)
 
 

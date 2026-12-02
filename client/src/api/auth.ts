@@ -12,6 +12,7 @@ export interface LoginResponse {
     permissions?: string[];
     user_id: string;
     person_id?: string | null;
+    password_temporary?: boolean;
   };
   message: string;
 }
@@ -23,6 +24,14 @@ export const authAPI = {
 
   verifyCode: async (portal: string, identifier: string, code: string): Promise<LoginResponse> => {
     return apiClient.post(API_ENDPOINTS.AUTH.OTP_VERIFY(portal), { identifier, code });
+  },
+
+  passwordLogin: async (portal: string, identifier: string, password: string): Promise<LoginResponse> => {
+    return apiClient.post(API_ENDPOINTS.AUTH.PASSWORD_LOGIN(portal), { identifier, password });
+  },
+
+  changePassword: async (newPassword: string): Promise<{ success: boolean; message: string }> => {
+    return apiClient.post(API_ENDPOINTS.AUTH.PASSWORD_CHANGE, { newPassword });
   },
 
   refreshToken: async (refreshToken: string): Promise<LoginResponse> => {

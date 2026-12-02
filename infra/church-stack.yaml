@@ -183,6 +183,39 @@ Resources:
       AttributeDefinitions: [{ AttributeName: _id, AttributeType: S }]
       KeySchema: [{ AttributeName: _id, KeyType: HASH }]
       TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+  PasswordViewsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${TablePrefix}password_views"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: _id, AttributeType: S }]
+      KeySchema: [{ AttributeName: _id, KeyType: HASH }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+
+  # Encrypts the copy of each password that administrators can reveal.
+  # Retained on stack deletion: without it the stored passwords can never be read again.
+  PasswordKey:
+    Type: AWS::KMS::Key
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: Church portal - stored member passwords
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AccountAdministration
+            Effect: Allow
+            Principal: { AWS: !Sub "arn:aws:iam::${AWS::AccountId}:root" }
+            Action: "kms:*"
+            Resource: "*"
+  PasswordKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: alias/church-passwords
+      TargetKeyId: !Ref PasswordKey
 
   WebBucket:
     Type: AWS::S3::Bucket
@@ -249,6 +282,9 @@ Resources:
               - Effect: Allow
                 Action: [ses:SendEmail, ses:SendRawEmail]
                 Resource: !Sub "arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/*"
+              - Effect: Allow
+                Action: [kms:Encrypt, kms:Decrypt]
+                Resource: !GetAtt PasswordKey.Arn
 
   ApiLogGroup:
     Type: AWS::Logs::LogGroup
@@ -298,6 +334,8 @@ Resources:
           SMS_TEMPLATE_ID: !Ref SmsTemplateId
           TRUSTED_PROXY_HOPS: !Ref TrustedProxyHops
           OTP_MAX_REQUESTS_PER_IP_PER_HOUR: !If [UseAmplify, "300", "30"]
+          PASSWORD_LOGIN_ENABLED: "true"
+          PASSWORD_KMS_KEY_ID: !GetAtt PasswordKey.Arn
 
   HttpApi:
     Type: AWS::ApiGatewayV2::Api

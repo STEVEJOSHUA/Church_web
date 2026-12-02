@@ -60,6 +60,14 @@ class Settings(BaseSettings):
     OTP_MAX_REQUESTS_PER_IP_PER_HOUR: int = 30
     OTP_CHURCH_NAME: str = "Church Portal"
     OTP_SMS_TEMPLATE: str = "{code} is your OTP to sign in to {church}. Valid for 5 minutes. Do not share it with anyone."
+
+    # Password sign-in (secondary to OTP). Passwords are kept as a scrypt hash for sign-in
+    # plus a KMS-encrypted copy that administrators can reveal (every reveal is logged).
+    PASSWORD_LOGIN_ENABLED: bool = True
+    PASSWORD_KMS_KEY_ID: str = ""
+    PASSWORD_MIN_LENGTH: int = 6
+    PASSWORD_MAX_FAILURES: int = 5
+    PASSWORD_LOCK_SECONDS: int = 900
     SES_FROM_EMAIL: Optional[str] = None
     SMS_SENDER_ID: Optional[str] = None
     SMS_ENTITY_ID: Optional[str] = None
