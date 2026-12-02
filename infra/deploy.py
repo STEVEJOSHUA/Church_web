@@ -227,6 +227,11 @@ def invalidate(cfront, dist_id):
     )
 
 
+def _password_key(profile, region):
+    fn = boto3.Session(profile_name=profile, region_name=region).client("lambda").get_function_configuration(FunctionName="church-api")
+    return fn.get("Environment", {}).get("Variables", {}).get("PASSWORD_KMS_KEY_ID", "")
+
+
 def bootstrap(profile, region, jwt_secret, mobile, email, church_name, first, last):
     log(f"Creating administrator {mobile} and church name")
     code = f"""
@@ -249,6 +254,7 @@ print("Church name saved")
         "JWT_SECRET_KEY": jwt_secret,
         "DYNAMODB_TABLE_PREFIX": "church_",
         "DYNAMODB_AUTO_CREATE_TABLES": "false",
+        "PASSWORD_KMS_KEY_ID": _password_key(profile, region),
     }
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run([sys.executable, "-c", code], cwd=tmp, env=env, check=True)
