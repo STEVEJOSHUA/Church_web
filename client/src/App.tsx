@@ -17,6 +17,7 @@ const VolunteerLogin = lazy(() => import("./pages/VolunteerLogin"));
 import { VolunteerLayout } from "@/components/layout/VolunteerLayout";
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const People = lazy(() => import("./pages/People"));
+const MemberIds = lazy(() => import("./pages/MemberIds"));
 const Households = lazy(() => import("./pages/Households"));
 const FamilyTree = lazy(() => import("./pages/FamilyTree"));
 const Groups = lazy(() => import("./pages/Groups"));
@@ -156,6 +157,7 @@ const App = () => (
                       <Route path="/" element={<Navigate to="/admin/dashboard" replace />} />
                       <Route path="/dashboard" element={<Dashboard />} />
                       <Route path="/people" element={<People />} />
+                      <Route path="/member-ids" element={<MemberIds />} />
                       <Route path="/marriage" element={<Marriage />} />
                       <Route path="/areas" element={<Areas />} />
                       <Route path="/households" element={<Households />} />

@@ -58,7 +58,7 @@ import { dashboardAPI } from "@/api/dashboard";
 import { toast } from "sonner";
 import {
   downloadPeopleBulkImportTemplate,
-  PEOPLE_IMPORT_COLUMNS,
+  MISSING_DETAIL_TEXT,
   PEOPLE_EXPORT_COLUMNS,
 } from "@/utils/peopleImportTemplate";
 import { formatIst, istCalendarDateString } from "@/utils/dateIst";
@@ -75,6 +75,7 @@ import { QueryState } from "@/components/QueryState";
 import { TableSkeleton } from "@/components/PageSkeletons";
 import { LiquidMetalButton } from "@/components/effects/liquid-metal";
 import { SectionShell } from "@/components/section/SectionShell";
+import { PeopleImportDialog } from "@/components/PeopleImportDialog";
 
 const MONTH_FILTER_OPTIONS = [
   { value: "01", label: "January" },
@@ -203,6 +204,7 @@ export default function People() {
     area: [] as string[],
     birthMonth: [] as string[],
     weddingMonth: [] as string[],
+    details: (searchParams.get("details") === "missing" ? ["any"] : []) as string[],
   });
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [uploadingCertificate, setUploadingCertificate] = useState(false);
@@ -216,6 +218,7 @@ export default function People() {
   const [groupsDialogPerson, setGroupsDialogPerson] = useState<Person | null>(null);
   const [groupSelection, setGroupSelection] = useState<string[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [importFile, setImportFile] = useState<File | null>(null);
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -289,7 +292,7 @@ export default function People() {
     email: form.email,
     phone: form.phone,
     mobilePhone: form.mobilePhone || undefined,
-    birthDate: form.birthDate,
+    birthDate: form.birthDate || undefined,
     weddingDate:
       form.maritalStatus === "married" && form.weddingDate ? form.weddingDate : undefined,
     gender: form.gender,
@@ -348,8 +351,17 @@ export default function People() {
     const payload = buildPersonPayload();
     const pv = validateWithFields(personPayloadSchema, payload);
     if (pv.ok === false) {
-      setFieldErrors(pv.fieldErrors);
-      return;
+      // A detail that was never known (bulk import) may stay empty when editing something else.
+      const original = formMode === "edit" ? selectedPerson : null;
+      const allowed = new Set<string>();
+      if (original && !original.birthDate && !form.birthDate) allowed.add("birthDate");
+      if (original && !original.lastName && !form.lastName.trim()) allowed.add("lastName");
+      if (original && !original.weddingDate && !form.weddingDate && form.maritalStatus === "married") allowed.add("weddingDate");
+      const remaining = Object.fromEntries(Object.entries(pv.fieldErrors).filter(([k]) => !allowed.has(k)));
+      if (Object.keys(remaining).length) {
+        setFieldErrors(remaining);
+        return;
+      }
     }
     if (form.portalAccess && digitsOnly(form.mobilePhone || form.phone || "").length < 10) {
       setFieldErrors({ portalAccess: "Add a 10-digit mobile number so this person can receive sign-in codes" });
@@ -439,6 +451,9 @@ export default function People() {
         c.weddingMonth.length === 0 || (weddingM && c.weddingMonth.includes(weddingM));
       const phoneQ = phoneFilter.trim();
       const matchesPhone = !phoneQ || phone.includes(phoneQ);
+      const missing = person.missingDetails || [];
+      const matchesDetails =
+        c.details.length === 0 || (missing.length > 0 && (c.details.includes("any") || missing.some((m) => c.details.includes(m))));
       return (
         matchesSearch &&
         matchesHousehold &&
@@ -450,7 +465,8 @@ export default function People() {
         matchesArea &&
         matchesBirthMonth &&
         matchesWeddingMonth &&
-        matchesPhone
+        matchesPhone &&
+        matchesDetails
       );
     });
   }, [people, searchQuery, columnFilters, phoneFilter]);
@@ -474,7 +490,7 @@ export default function People() {
       portalAccess: false,
       phone: p.phone,
       mobilePhone: p.mobilePhone || "",
-      birthDate: p.birthDate?.slice(0, 10) || "1990-01-01",
+      birthDate: p.birthDate?.slice(0, 10) || "",
       weddingDate: p.weddingDate?.slice(0, 10) || "",
       gender: p.gender,
       maritalStatus: p.maritalStatus,
@@ -523,73 +539,10 @@ export default function People() {
     URL.revokeObjectURL(a.href);
   };
 
-  const onImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const onImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = "";
-    if (!f) return;
-    const text = await f.text();
-    const lines = text.split(/\r?\n/).filter(Boolean);
-    if (lines.length < 2) {
-      toast.error("CSV needs a header row and data rows");
-      return;
-    }
-    const header = lines[0].split(",").map((h) => h.replace(/^"|"$/g, "").trim());
-    let ok = 0;
-    for (let i = 1; i < lines.length; i++) {
-      const cols = lines[i].split(",").map((c) => c.replace(/^"|"$/g, "").trim());
-      const row: Record<string, string> = {};
-      header.forEach((h, idx) => {
-        row[h] = cols[idx] || "";
-      });
-      const emailRaw = (row.email || "").trim();
-      const importPayload = {
-        firstName: row.firstName || "Unknown",
-        lastName: row.lastName || "Unknown",
-        email: emailRaw || undefined,
-        phone: row.phone || "0000000000",
-        mobilePhone: row.mobilePhone || undefined,
-        birthDate: row.birthDate || "1990-01-01",
-        weddingDate:
-          (row.maritalStatus as Person["maritalStatus"]) === "married"
-            ? row.weddingDate || undefined
-            : undefined,
-        gender: (row.gender as "male" | "female") || "male",
-        maritalStatus: (row.maritalStatus as Person["maritalStatus"]) || "single",
-        areaId: row.areaId || undefined,
-        householdId: row.householdId || undefined,
-        role: (row.role as Person["role"]) || "head",
-        groups: [] as string[],
-        address: {
-          street: row.street || "",
-          city: row.city || "",
-          state: row.state || "",
-          zip: row.zip || "",
-        },
-        joinDate: row.joinDate || istCalendarDateString(),
-        isActive: true,
-        notes: row.notes || undefined,
-      };
-      const iv = validateWithFields(personPayloadSchema, importPayload);
-      if (iv.ok === false) {
-        const first = Object.values(iv.fieldErrors)[0] || "Invalid row";
-        toast.error(`Row ${i + 1}: ${first}`);
-        continue;
-      }
-      const wantsLogin = ["yes", "y", "true", "1"].includes(String(row.allowLogin || "").trim().toLowerCase());
-      const importMobile = digitsOnly(row.mobilePhone || row.phone || "");
-      const withLogin = wantsLogin && importMobile.length >= 10;
-      if (wantsLogin && !withLogin) {
-        toast.error(`Row ${i + 1}: login skipped — needs a 10-digit mobile number`);
-      }
-      try {
-        await peopleAPI.create(withLogin ? { ...importPayload, portalAccess: true } : importPayload);
-        ok++;
-      } catch (e) {
-        toast.error(`Row ${i + 1}: ${e instanceof Error ? e.message : "failed"}`);
-      }
-    }
-    queryClient.invalidateQueries({ queryKey: ["people"] });
-    toast.success(`Imported ${ok} rows`);
+    if (f) setImportFile(f);
   };
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -641,7 +594,14 @@ export default function People() {
             <p className="font-medium">
               {person.firstName} {person.lastName}
             </p>
-            <p className="text-sm text-muted-foreground">{person.email}</p>
+            <p className="text-sm text-muted-foreground">
+              {[person.memberId, person.email].filter(Boolean).join(" · ")}
+            </p>
+            {person.missingDetails?.length ? (
+              <Badge variant="outline" className="mt-1 border-amber-500/50 text-[11px] font-normal">
+                Details missing
+              </Badge>
+            ) : null}
           </div>
         </div>
       ),
@@ -800,7 +760,8 @@ export default function People() {
       }
     >
       <div className="flex gap-2 flex-wrap items-center justify-end">
-          <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={onImportFile} />
+          <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={onImportFile} data-testid="people-import-input" />
+          <PeopleImportDialog file={importFile} onClose={() => setImportFile(null)} />
           {canWrite("people") && (
             <Button variant="outline" type="button" onClick={exportCsv}>
               <Download className="mr-2 h-4 w-4" />
@@ -824,7 +785,7 @@ export default function People() {
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => fileRef.current?.click()}>
                 <Upload className="mr-2 h-4 w-4" />
-                Bulk import (CSV)
+                Bulk import (Excel)
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={openCreate}>
@@ -878,6 +839,18 @@ export default function People() {
                 value={phoneFilter}
                 onChange={(e) => setPhoneFilter(e.target.value)}
                 className="h-11 w-full sm:h-9 sm:w-36"
+              />
+              <ColumnFilterPopover
+                label="Details"
+                options={[
+                  { value: "any", label: "Any detail missing" },
+                  { value: "birthDate", label: "Birth date missing" },
+                  { value: "lastName", label: "Last name missing" },
+                  { value: "weddingDate", label: "Wedding date missing" },
+                  { value: "family", label: "Family waiting for roles" },
+                ]}
+                selected={columnFilters.details}
+                onChange={(next) => setColumnFilters((p) => ({ ...p, details: next }))}
               />
               <ColumnFilterPopover
                 label="Household"
@@ -1005,6 +978,16 @@ export default function People() {
                 {detailPersonData.data.firstName} {detailPersonData.data.lastName}
               </p>
               <p>
+                <span className="text-muted-foreground">Member ID </span>
+                <span className="font-mono">{detailPersonData.data.memberId || "—"}</span>
+              </p>
+              {detailPersonData.data.missingDetails?.length ? (
+                <p>
+                  <span className="text-muted-foreground">Details missing </span>
+                  {detailPersonData.data.missingDetails.map((m) => MISSING_DETAIL_TEXT[m] || m).join(", ")}
+                </p>
+              ) : null}
+              <p>
                 <span className="text-muted-foreground">Email </span>
                 {detailPersonData.data.email}
               </p>
@@ -1018,7 +1001,7 @@ export default function People() {
               </p>
               <p>
                 <span className="text-muted-foreground">Birth </span>
-                {detailPersonData.data.birthDate?.slice(0, 10)}
+                {detailPersonData.data.birthDate?.slice(0, 10) || "Not known yet"}
               </p>
               {detailPersonData.data.weddingDate && (
                 <p>
@@ -1197,6 +1180,9 @@ export default function People() {
                 className={cn(fieldErrors.birthDate && "border-destructive")}
               />
               <FieldError message={fieldErrors.birthDate} />
+              {formMode === "edit" && !form.birthDate && !selectedPerson?.birthDate && (
+                <p className="text-xs text-muted-foreground">Not known yet. Leave it empty until you know it.</p>
+              )}
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div>

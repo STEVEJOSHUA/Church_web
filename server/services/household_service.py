@@ -75,8 +75,10 @@ async def assert_members_available_for_household(db, member_ids: List[str], hous
         raise ValueError(f"{p.get('firstName', '')} {p.get('lastName', '')} already belongs to another household")
 
 
-async def create_household(db, household_data: HouseholdCreate) -> Dict:
+async def create_household(db, household_data: HouseholdCreate, household_id: Optional[str] = None) -> Dict:
     household_dict = household_data.model_dump(exclude_none=True)
+    if household_id:
+        household_dict["_id"] = household_id
     members = list(dict.fromkeys(m for m in (clean_id(x) for x in household_dict.get("memberIds", [])) if m))
     head = clean_id(household_dict.get("headOfHousehold"))
     if head and head not in members:

@@ -50,6 +50,20 @@ class PersonBase(BaseModel):
 class PersonCreate(PersonBase):
     pass
 
+
+class PersonImport(PersonBase):
+    """A person from a bulk import: last name, birth date and wedding date may still be
+    unknown. They are saved empty (never guessed) and listed as missing details."""
+
+    lastName: str = ""
+    birthDate: Optional[date] = None
+
+    @model_validator(mode="after")
+    def married_requires_wedding_date(self):  # replaces the strict check of PersonBase
+        if self.maritalStatus != "married" and self.weddingDate:
+            raise ValueError("Wedding date is only allowed when marital status is married")
+        return self
+
 class PersonUpdate(BaseModel):
     firstName: Optional[str] = None
     lastName: Optional[str] = None

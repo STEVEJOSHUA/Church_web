@@ -1,9 +1,23 @@
 from typing import Any, Dict, List, Optional
 
-from schemas.person import PersonCreate, PersonUpdate
+from schemas.person import PersonBase, PersonUpdate
 from utils.helpers import clean_id, coerce_date_fields_to_datetime, escape_regex, get_current_timestamp
 
 DATE_FIELDS = ("birthDate", "joinDate", "weddingDate")
+
+
+def missing_details(person: Dict) -> List[str]:
+    """Details that were not known when the person was added (bulk import), for the admin to fill in later."""
+    missing = []
+    if not (person.get("lastName") or "").strip():
+        missing.append("lastName")
+    if not person.get("birthDate"):
+        missing.append("birthDate")
+    if person.get("maritalStatus") == "married" and not person.get("weddingDate"):
+        missing.append("weddingDate")
+    if person.get("familyLabel") and not person.get("householdId"):
+        missing.append("family")
+    return missing
 
 
 def serialize_person(person: Optional[Dict]) -> Optional[Dict]:
@@ -14,6 +28,7 @@ def serialize_person(person: Optional[Dict]) -> Optional[Dict]:
     for key in ("householdId", "originHouseholdId", "areaId"):
         out[key] = clean_id(out.get(key))
     out["groups"] = [str(g) for g in out.get("groups") or []]
+    out["missingDetails"] = missing_details(out)
     return out
 
 
@@ -42,7 +57,7 @@ def search_clause(term: str) -> Dict:
     digits = "".join(ch for ch in term if ch.isdigit())
     clauses: List[Dict] = [
         {f: {"$regex": pattern, "$options": "i"}}
-        for f in ("firstName", "lastName", "nickName", "email", "phone", "mobilePhone")
+        for f in ("firstName", "lastName", "nickName", "email", "phone", "mobilePhone", "memberId")
     ]
     parts = term.split()
     if len(parts) >= 2:
@@ -106,10 +121,22 @@ async def email_in_use(db, email: Optional[str], exclude_id: Optional[str] = Non
     return bool(existing and existing["_id"] != exclude_id)
 
 
-async def create_person(db, person_data: PersonCreate, created_by: Optional[str] = None) -> Dict:
+async def create_person(
+    db,
+    person_data: PersonBase,
+    created_by: Optional[str] = None,
+    *,
+    member_id: Optional[str] = None,
+    extra: Optional[Dict[str, Any]] = None,
+) -> Dict:
+    """Saves a new person. Every person gets a member ID: the one reserved by the caller
+    (bulk import reserves a block) or the next free one."""
     from services.group_service import set_person_groups
+    from services.member_id_service import reserve_member_ids
 
     person_dict = person_data.model_dump()
+    person_dict.update({k: v for k, v in (extra or {}).items() if v not in (None, "")})
+    person_dict["memberId"] = member_id or (await reserve_member_ids(db, 1))[0]
     coerce_date_fields_to_datetime(person_dict, DATE_FIELDS)
     for key in ("householdId", "originHouseholdId", "areaId"):
         person_dict[key] = clean_id(person_dict.get(key))

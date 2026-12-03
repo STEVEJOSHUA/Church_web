@@ -3,8 +3,18 @@ import { API_BASE_URL, API_ENDPOINTS } from "@/utils/constants";
 
 export const PEOPLE_DIRECTORY_LIST_PARAMS = { limit: 3000, skip: 0 } as const;
 
+export type MissingDetail = "lastName" | "birthDate" | "weddingDate" | "family";
+
 export interface Person {
   id: string;
+  /** Given by the portal (M0001…); never edited or reused. */
+  memberId?: string;
+  /** Details not known yet (people added by bulk import). */
+  missingDetails?: MissingDetail[];
+  /** Family label from a bulk import whose family is not set up yet. */
+  familyLabel?: string;
+  /** Parents' family label from a bulk import, kept until it can be linked. */
+  parentFamilyLabel?: string;
   firstName: string;
   lastName: string;
   middleName?: string;
@@ -12,7 +22,8 @@ export interface Person {
   email: string;
   phone: string;
   mobilePhone?: string;
-  birthDate: string;
+  /** Empty when not known yet (bulk import). */
+  birthDate: string | null;
   weddingDate?: string;
   gender: "male" | "female";
   maritalStatus: "single" | "married" | "widowed" | "divorced";
@@ -36,7 +47,69 @@ export interface Person {
   updatedAt?: string;
 }
 
+export type ImportRowStatus = "ready" | "update" | "unchanged" | "error" | "imported" | "updated";
+
+export interface ImportRowResult {
+  row: number;
+  name: string;
+  family: string | null;
+  role: Person["role"] | null;
+  status: ImportRowStatus;
+  errors: string[];
+  warnings: string[];
+  /** Existing member (update/unchanged) or the ID given when imported. */
+  memberId?: string | null;
+  /** What an update fills in (only empty details are filled). */
+  changes?: string[];
+  personId?: string;
+}
+
+export interface ImportFamily {
+  label: string;
+  name: string;
+  /** new = household made now, existing = already in the portal, waiting = roles not complete yet. */
+  status: "new" | "existing" | "waiting" | "single";
+  reason: string;
+  members: { row: number; name: string; role: Person["role"] | null; joins: boolean }[];
+  parentFamilies: string[];
+}
+
+export interface ImportCheck {
+  rows: ImportRowResult[];
+  families: ImportFamily[];
+  batches: number[][];
+  summary: {
+    total: number;
+    ready: number;
+    update: number;
+    unchanged: number;
+    errors: number;
+    families: number;
+    waiting: number;
+    logins: number;
+    warnings: number;
+  };
+}
+
+export interface ImportCommit {
+  rows: ImportRowResult[];
+  families: Record<string, string>;
+  summary: { people: number; updated: number; households: number; logins: number };
+}
+
 export const peopleAPI = {
+  checkImport: async (rows: Record<string, unknown>[]): Promise<{ success: boolean; data: ImportCheck; message: string }> => {
+    return apiClient.post(`${API_ENDPOINTS.PEOPLE}/import`, { rows });
+  },
+
+  commitImport: async (rows: Record<string, unknown>[], only: number[]): Promise<{ success: boolean; data: ImportCommit; message: string }> => {
+    return apiClient.post(`${API_ENDPOINTS.PEOPLE}/import`, { rows, only, commit: true });
+  },
+
+  assignMemberIds: async (): Promise<{ success: boolean; data: { assigned: { id: string; memberId: string; name: string }[] }; message: string }> => {
+    return apiClient.post(`${API_ENDPOINTS.PEOPLE}/member-ids/assign`);
+  },
+
   getAll: async (params?: {
     skip?: number;
     limit?: number;

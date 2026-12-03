@@ -1,8 +1,9 @@
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 
 from schemas.person import PersonCreate, PersonUpdate
 from schemas.user import PortalAccountRequest
@@ -15,6 +16,8 @@ from services.person_service import (
     get_person_by_id,
     update_person,
 )
+from services.member_id_service import assign_missing_member_ids
+from services.people_import import MAX_ROWS, commit_import, plan_import, summarise
 from services.storage import read as read_stored_file
 from services.storage import suffix_of
 from services.user_service import get_user_by_person_id, upsert_member_account
@@ -28,6 +31,12 @@ MEMBER_EDITABLE_FIELDS = frozenset({"firstName", "lastName", "middleName", "nick
 
 class PersonCreateRequest(PersonCreate):
     portalAccess: bool = False
+
+
+class PeopleImportRequest(BaseModel):
+    rows: List[Dict[str, Any]] = Field(..., max_length=MAX_ROWS)
+    commit: bool = False
+    only: Optional[List[int]] = None
 
 
 def _can_read_all(user: dict) -> bool:
@@ -102,6 +111,27 @@ async def list_people(
         return prepare_response([], "Person not found")
     people = await get_people_by_household(db, person["householdId"]) if person.get("householdId") else [person]
     return prepare_response(people, "Household members retrieved successfully")
+
+
+@router.post("/import", response_model=dict)
+async def import_people(body: PeopleImportRequest, db=Depends(get_db), current_user: dict = Depends(require_admin_or_permissions("people:write"))):
+    """Checks a spreadsheet (commit=false) or saves it (commit=true, optionally only some rows)."""
+    access = {
+        "can_households": bool(current_user.get("admin") or current_user_has_permission(current_user, "households:write")),
+        "can_logins": bool(current_user.get("admin")),
+    }
+    if body.commit:
+        result = await commit_import(db, body.rows, only=body.only, created_by=current_user["_id"], **access)
+        return prepare_response(result, f"Imported {result['summary']['people']} people")
+    order, _ = await plan_import(db, body.rows, **access)
+    return prepare_response(summarise(order), "Import checked")
+
+
+@router.post("/member-ids/assign", response_model=dict)
+async def assign_member_ids(db=Depends(get_db), current_user: dict = Depends(require_admin_or_permissions("people:write"))):
+    """Gives a member ID to everyone who has none yet (people added before member IDs existed)."""
+    assigned = await assign_missing_member_ids(db)
+    return prepare_response({"assigned": assigned}, f"Gave member IDs to {len(assigned)} people")
 
 
 @router.get("/{person_id}", response_model=dict)

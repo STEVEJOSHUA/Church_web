@@ -31,7 +31,7 @@ interface FamilyMemberNodeProps {
 }
 
 function FamilyMemberNode({ person, isHead, isSpouse, isChild, isParent }: FamilyMemberNodeProps) {
-  const age = differenceInYears(new Date(), new Date(person.birthDate));
+  const age = person.birthDate ? differenceInYears(new Date(), new Date(person.birthDate)) : null;
 
   return (
     <div
@@ -60,9 +60,11 @@ function FamilyMemberNode({ person, isHead, isSpouse, isChild, isParent }: Famil
         <p className="text-sm text-muted-foreground">{person.lastName}</p>
       </div>
       <div className="flex flex-wrap gap-1 justify-center">
-        <Badge variant="outline" className="text-xs">
-          {age} yrs
-        </Badge>
+        {age !== null && (
+          <Badge variant="outline" className="text-xs">
+            {age} yrs
+          </Badge>
+        )}
         <Badge
           variant={person.gender === "male" ? "default" : "secondary"}
           className="text-xs capitalize"
@@ -193,7 +195,7 @@ export default function FamilyTree() {
               {children.length > 0 && (
                 <div className="flex flex-wrap justify-center gap-6">
                   {children
-                    .sort((a, b) => new Date(a.birthDate).getTime() - new Date(b.birthDate).getTime())
+                    .sort((a, b) => (a.birthDate ? new Date(a.birthDate).getTime() : Infinity) - (b.birthDate ? new Date(b.birthDate).getTime() : Infinity))
                     .map((child: Person) => (
                       <FamilyMemberNode key={child.id} person={child} isChild />
                     ))}

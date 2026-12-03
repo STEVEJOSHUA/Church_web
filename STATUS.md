@@ -50,6 +50,9 @@ Legend: ✅ done and verified · ⚠️ known limitation · ⏳ to do
 - ✅ TypeScript errors 10 → 0, lint errors 19 → 0 (9 remaining warnings are shadcn dev-only fast-refresh notices)
 - ✅ Landing page with portal choice and service times; "All portals" link on sign-in screens
 - ✅ People form creates the member login in one request (no half-saved records); bulk import no longer invents placeholder emails
+- ✅ Bulk import reads Excel directly, builds families from a `family` column + `role`, links married children to their parents' family (`parentFamily`), matches areas/groups by name, never invents missing data, and shows a check of every row before saving (re-importing skips people already added)
+- ✅ Member IDs (M0001…): every new person gets one from an atomic counter (never edited or reused); **Member IDs** admin page with search, "details missing" filter, backfill button for older records and "Download for updating" (import layout with IDs filled)
+- ✅ Two-round import: unknown last name / birth date / wedding date are saved empty and listed as "Details missing"; families without complete roles wait (people saved, family label kept) and are set up when the file is imported again; a row with a `memberId` (or same name + birth date) updates that person by filling only empty details, never overwriting office edits; same name without a birth date is flagged instead of added twice
 - ✅ Volunteer permissions shown as plain-language View / Manage table and summary
 - ✅ Change-password for every role; church name on sign-in screens from Settings
 - ✅ Copy rewritten for a church audience; 62 form fields given proper accessible labels

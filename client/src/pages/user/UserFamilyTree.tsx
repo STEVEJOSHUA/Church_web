@@ -85,7 +85,7 @@ export default function UserFamilyTree() {
                     <div className="flex-1">
                       <p className="font-medium">{parent.firstName} {parent.lastName}</p>
                       <p className="text-sm text-muted-foreground">
-                        {differenceInYears(new Date(), new Date(parent.birthDate))} years old
+                        {parent.birthDate ? `${differenceInYears(new Date(), new Date(parent.birthDate))} years old` : "Age not known"}
                       </p>
                       <Badge variant="secondary" className="mt-1">{parent.role}</Badge>
                     </div>
@@ -109,7 +109,7 @@ export default function UserFamilyTree() {
                     <div className="flex-1">
                       <p className="font-medium">{child.firstName} {child.lastName}</p>
                       <p className="text-sm text-muted-foreground">
-                        {differenceInYears(new Date(), new Date(child.birthDate))} years old
+                        {child.birthDate ? `${differenceInYears(new Date(), new Date(child.birthDate))} years old` : "Age not known"}
                       </p>
                     </div>
                   </div>

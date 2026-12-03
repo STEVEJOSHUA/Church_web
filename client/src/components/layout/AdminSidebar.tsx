@@ -19,6 +19,7 @@ import {
   Church,
   Settings,
   KeyRound,
+  IdCard,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ import { useChurchName } from "@/hooks/useChurchName";
 const navItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/admin/dashboard" },
   { icon: Users, label: "People", path: "/admin/people" },
+  { icon: IdCard, label: "Member IDs", path: "/admin/member-ids" },
   { icon: MapPin, label: "Areas", path: "/admin/areas" },
   { icon: HeartHandshake, label: "Marriage", path: "/admin/marriage" },
   { icon: Home, label: "Households", path: "/admin/households" },

@@ -391,6 +391,21 @@ class Collection:
                 modified += 1
         return UpdateResult(len(docs), modified)
 
+    def _increment_sync(self, doc_id: str, field_name: str, by: int) -> int:
+        resp = self._client.update_item(
+            TableName=self.table_name,
+            Key={"_id": {"S": doc_id}},
+            UpdateExpression="ADD #f :n",
+            ExpressionAttributeNames={"#f": field_name},
+            ExpressionAttributeValues={":n": {"N": str(int(by))}},
+            ReturnValues="UPDATED_NEW",
+        )
+        return int(resp["Attributes"][field_name]["N"])
+
+    async def increment(self, doc_id: str, field_name: str, by: int = 1) -> int:
+        """Atomically adds ``by`` to a numeric field (creating the item if needed) and returns the new value."""
+        return await self._run(self._increment_sync, doc_id, field_name, by)
+
     def _delete_sync(self, doc_id: str) -> None:
         self._client.delete_item(TableName=self.table_name, Key={"_id": {"S": doc_id}})
 

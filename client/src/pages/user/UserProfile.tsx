@@ -240,7 +240,7 @@ export default function UserProfile() {
             </div>
             <div className="space-y-2">
               <Label>Birth Date</Label>
-              <p className="text-sm">{formatIst(person.birthDate, "MMMM d, yyyy")}</p>
+              <p className="text-sm">{person.birthDate ? formatIst(person.birthDate, "MMMM d, yyyy") : "Not added yet"}</p>
             </div>
             {person.maritalStatus === "married" && person.weddingDate && (
               <div className="space-y-2">
