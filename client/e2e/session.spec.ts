@@ -76,3 +76,21 @@ test.describe("people search", () => {
     await expect(target).toHaveCount(1);
   });
 });
+
+test.describe("wrong sign-in card", () => {
+  test("TC-AUTH-11 an admin on the Members card gets a button to Church Office and the same code works there", async ({ page }) => {
+    await page.goto("/user/login");
+    await page.getByLabel("Mobile or email").fill(ADMIN.mobile);
+    await page.locator("form button[type=submit]:visible").click();
+    await expect(page.getByLabel("One-time code").first()).toBeVisible();
+    const code = await readDevCode(page, ADMIN.mobile);
+    await enterCode(page, code);
+
+    await expect(page.getByText("This is a Church Office account. Please sign in on the Church Office card.")).toBeVisible();
+    await page.getByRole("button", { name: "Go to Church Office sign-in" }).click();
+    await expect(page).toHaveURL(/\/admin\/login/);
+    await expect(page.getByLabel("One-time code").first()).toBeVisible();
+    await enterCode(page, code);
+    await page.waitForURL((url) => url.pathname.startsWith("/admin/") && !url.pathname.includes("/login"));
+  });
+});

@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Church, AlertCircle, ChevronLeft, MailCheck, Eye, EyeOff } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Church, AlertCircle, ArrowRight, ChevronLeft, MailCheck, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,6 +17,7 @@ import { useChurchName } from "@/hooks/useChurchName";
 import { SiteFooter } from "@/components/SiteFooter";
 import { useAuth } from "@/hooks/useAuth";
 import type { AuthPortal } from "@/context/AuthContext";
+import { ApiError } from "@/api/client";
 import { loginIdentifierSchema, otpCodeSchema, validateWithFields } from "@/utils/formValidation";
 
 type AuthScreenProps = {
@@ -29,19 +30,30 @@ type AuthScreenProps = {
 
 const RESEND_SECONDS = 60;
 
+const PORTAL_CARDS: Record<AuthPortal, { card: string; path: string }> = {
+  admin: { card: "Church Office", path: "/admin/login" },
+  volunteer: { card: "Volunteers", path: "/volunteer/login" },
+  user: { card: "Members", path: "/user/login" },
+};
+
+/** Carried to the right sign-in card after a wrong-card refusal, so nothing has to be typed again. */
+type HandOver = { identifier?: string; step?: "code"; method?: "code" | "password" };
+
 export function AuthScreen({ portal, title, description, redirectTo, footer }: AuthScreenProps) {
   const { requestCode, verifyCode, passwordLogin } = useAuth();
   const navigate = useNavigate();
-  const [step, setStep] = useState<"identify" | "code">("identify");
-  const [identifier, setIdentifier] = useState("");
+  const handOver = (useLocation().state || {}) as HandOver;
+  const [step, setStep] = useState<"identify" | "code">(handOver.step === "code" && handOver.identifier ? "code" : "identify");
+  const [identifier, setIdentifier] = useState(handOver.identifier || "");
+  const [wrongCard, setWrongCard] = useState<AuthPortal | null>(null);
   const [code, setCode] = useState("");
   const [fieldError, setFieldError] = useState("");
   const [serverError, setServerError] = useState("");
-  const [info, setInfo] = useState("");
+  const [info, setInfo] = useState(handOver.step === "code" && handOver.identifier ? "Enter the code you already received." : "");
   const [loading, setLoading] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [smsEnabled, setSmsEnabled] = useState(true);
-  const [method, setMethod] = useState<"code" | "password">("code");
+  const [method, setMethod] = useState<"code" | "password">(handOver.method === "password" ? "password" : "code");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
@@ -53,8 +65,20 @@ export function AuthScreen({ portal, title, description, redirectTo, footer }: A
 
   const isEmail = identifier.includes("@");
 
+  const showError = (err: unknown, fallback: string) => {
+    setServerError(err instanceof Error ? err.message : fallback);
+    setWrongCard(err instanceof ApiError && err.portal && err.portal !== portal ? err.portal : null);
+  };
+
+  const goToRightCard = () => {
+    if (!wrongCard) return;
+    const state: HandOver = { identifier: identifier.trim(), method, ...(step === "code" ? { step: "code" } : {}) };
+    navigate(PORTAL_CARDS[wrongCard].path, { state });
+  };
+
   const send = async (channel?: "sms" | "email") => {
     setServerError("");
+    setWrongCard(null);
     setLoading(true);
     try {
       const result = await requestCode(identifier.trim(), portal, channel);
@@ -64,7 +88,7 @@ export function AuthScreen({ portal, title, description, redirectTo, footer }: A
       setCode("");
       setCooldown(RESEND_SECONDS);
     } catch (err: unknown) {
-      setServerError(err instanceof Error ? err.message : "Could not send a code. Please try again.");
+      showError(err, "Could not send a code. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -91,6 +115,7 @@ export function AuthScreen({ portal, title, description, redirectTo, footer }: A
       return;
     }
     setServerError("");
+    setWrongCard(null);
     setLoading(true);
     try {
       const { temporary } = await passwordLogin(identifier.trim(), password, portal);
@@ -99,7 +124,7 @@ export function AuthScreen({ portal, title, description, redirectTo, footer }: A
       }
       navigate(redirectTo);
     } catch (err: unknown) {
-      setServerError(err instanceof Error ? err.message : "Could not sign in. Please try again.");
+      showError(err, "Could not sign in. Please try again.");
       setPassword("");
     } finally {
       setLoading(false);
@@ -122,12 +147,13 @@ export function AuthScreen({ portal, title, description, redirectTo, footer }: A
       return;
     }
     setFieldError("");
+    setWrongCard(null);
     setLoading(true);
     try {
       await verifyCode(identifier.trim(), parsed.data, portal);
       navigate(redirectTo);
     } catch (err: unknown) {
-      setServerError(err instanceof Error ? err.message : "That code didn't work. Please try again.");
+      showError(err, "That code didn't work. Please try again.");
       setCode("");
     } finally {
       setLoading(false);
@@ -198,7 +224,19 @@ export function AuthScreen({ portal, title, description, redirectTo, footer }: A
               {serverError && (
                 <Alert variant="destructive">
                   <AlertCircle className="h-4 w-4" />
-                  <AlertDescription>{serverError}</AlertDescription>
+                  <AlertDescription>
+                    {serverError}
+                    {wrongCard && (
+                      <button
+                        type="button"
+                        onClick={goToRightCard}
+                        className="mt-2 flex w-full items-center justify-center gap-2 rounded-md bg-primary px-3 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        Go to {PORTAL_CARDS[wrongCard].card} sign-in
+                        <ArrowRight className="h-4 w-4" />
+                      </button>
+                    )}
+                  </AlertDescription>
                 </Alert>
               )}
               {step === "identify" ? (

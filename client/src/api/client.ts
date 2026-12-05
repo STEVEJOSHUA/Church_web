@@ -4,6 +4,24 @@ import { API_BASE_URL } from "@/utils/constants";
 
 let sessionExpiryHandled = false;
 
+/** An API error. `portal` is set when sign-in was refused because the account belongs to another sign-in card. */
+export class ApiError extends Error {
+  status?: number;
+  portal?: "admin" | "user" | "volunteer";
+
+  constructor(message: string, status?: number, portal?: unknown) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    if (portal === "admin" || portal === "user" || portal === "volunteer") this.portal = portal;
+  }
+}
+
+function toApiError(err: unknown): ApiError {
+  const e = err as { response?: { status?: number; data?: { portal?: unknown } } };
+  return new ApiError(pickErrorMessage(err), e.response?.status, e.response?.data?.portal);
+}
+
 function clearAuthStorage() {
   localStorage.removeItem("access_token");
   localStorage.removeItem("refresh_token");
@@ -92,14 +110,14 @@ apiClient.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
     if (!originalRequest) {
-      return Promise.reject(new Error(pickErrorMessage(error)));
+      return Promise.reject(toApiError(error));
     }
     const status = error.response?.status;
     const reqUrl = originalRequest.url || "";
     const isAuthLogin = /\/auth\/(admin|user|volunteer)\/(otp|password)\//.test(reqUrl) || reqUrl.includes("/auth/refresh");
 
     if (status === 401 && isAuthLogin) {
-      return Promise.reject(new Error(pickErrorMessage(error)));
+      return Promise.reject(toApiError(error));
     }
 
     if (status === 401 && !originalRequest._retry) {
@@ -167,7 +185,7 @@ apiClient.interceptors.response.use(
       return Promise.reject(new Error("Session expired"));
     }
 
-    return Promise.reject(new Error(pickErrorMessage(error)));
+    return Promise.reject(toApiError(error));
   }
 );
 

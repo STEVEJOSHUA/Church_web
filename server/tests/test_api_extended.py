@@ -59,7 +59,7 @@ def test_login_by_email_and_wrong_portal_messages(client, admin):
     make_member(client, admin)
     assert otp_login(client, "MARY@example.com", "user").status_code == 200
     r = otp_login(client, "9111111111", "volunteer")
-    assert r.status_code == 403 and "Member sign-in" in r.json()["detail"]
+    assert r.status_code == 403 and "Members card" in r.json()["detail"] and r.json()["portal"] == "user"
 
 
 def test_areas_crud_and_guards(client, admin):

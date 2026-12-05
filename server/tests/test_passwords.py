@@ -151,3 +151,21 @@ def test_production_refuses_to_store_without_kms(monkeypatch):
     monkeypatch.setattr(settings, "PASSWORD_KMS_KEY_ID", "")
     with pytest.raises(password_vault.VaultError):
         asyncio.run(password_vault.encrypt("user-a", "x"))
+
+
+def test_wrong_card_names_the_right_card_and_keeps_the_code(client, admin):
+    make_member(client, admin, "Naomi", "9444444444")
+    temp = reveal(client, admin, user_row(client, admin, "9444444444")["id"])["password"]
+
+    r = password_login(client, "9444444444", temp, portal="admin")
+    assert r.status_code == 403
+    assert r.json() == {"detail": "This is a Members account. Please sign in on the Members card.", "portal": "user"}
+    assert password_login(client, "9444444444", "wrong-password", portal="admin").status_code == 401
+
+    from test_api import request_code
+    code = request_code(client, ADMIN_MOBILE, "user")
+    r = client.post("/api/auth/user/otp/verify", json={"identifier": ADMIN_MOBILE, "code": code})
+    assert r.status_code == 403
+    assert r.json()["portal"] == "admin" and "Church Office" in r.json()["detail"]
+    r = client.post("/api/auth/admin/otp/verify", json={"identifier": ADMIN_MOBILE, "code": code})
+    assert r.status_code == 200, "the same code still works on the right card"

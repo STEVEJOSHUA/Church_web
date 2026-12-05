@@ -1,6 +1,7 @@
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import JSONResponse
 
 from config.settings import settings
 from schemas.auth import OtpRequest, OtpVerifyRequest, PasswordChangeRequest, PasswordLoginRequest, RefreshTokenRequest
@@ -23,22 +24,32 @@ def _raise(exc: OtpError):
     raise HTTPException(status_code=exc.status_code, detail=exc.detail, headers=headers)
 
 
-def _portal_problem(portal: str, data: dict) -> str | None:
-    if portal == "admin" and not data["admin"]:
-        return "Please use the Volunteer sign-in for this account" if data.get("permissions") else "Please use the Member sign-in for this account"
-    if portal == "volunteer":
-        if data["admin"]:
-            return "Please use the Administrator sign-in for this account"
-        if not data.get("permissions"):
-            return "This account is not a volunteer. Please use the Member sign-in"
-    if portal == "user":
-        if data["admin"]:
-            return "Please use the Administrator sign-in for this account"
-        if data.get("permissions"):
-            return "Please use the Volunteer sign-in for this account"
-        if not data.get("person_id"):
-            return "This account is not linked to a member record. Please contact the church office"
-    return None
+PORTAL_CARDS = {"admin": "Church Office", "volunteer": "Volunteers", "user": "Members"}
+
+
+def _account_portal(data: dict) -> str | None:
+    """The one sign-in card this account belongs to (None: a member login without a member record)."""
+    if data["admin"]:
+        return "admin"
+    if data.get("permissions"):
+        return "volunteer"
+    return "user" if data.get("person_id") else None
+
+
+def _portal_problem(portal: str, data: dict) -> tuple[str, str | None] | None:
+    """Why this account can't use this card, and the card it should use instead."""
+    right = _account_portal(data)
+    if right == portal:
+        return None
+    if right is None:
+        return "This account is not linked to a member record. Please contact the church office", None
+    card = PORTAL_CARDS[right]
+    return f"This is a {card} account. Please sign in on the {card} card.", right
+
+
+def _wrong_portal(problem: tuple[str, str | None]) -> JSONResponse:
+    message, right = problem
+    return JSONResponse(status_code=status.HTTP_403_FORBIDDEN, content={"detail": message, "portal": right})
 
 
 @router.post("/{portal}/otp/request", response_model=dict)
@@ -64,7 +75,7 @@ async def otp_verify(portal: str, body: OtpVerifyRequest, db=Depends(get_db)):
     data = _user_payload(user, person)
     problem = _portal_problem(portal, data)
     if problem:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=problem)
+        return _wrong_portal(problem)
     await consume_code(db, data["user_id"])
     tokens = await create_tokens(data)
     await update_last_login(db, data["user_id"])
@@ -83,7 +94,7 @@ async def password_login(portal: str, body: PasswordLoginRequest, request: Reque
     data = _user_payload(user, person)
     problem = _portal_problem(portal, data)
     if problem:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=problem)
+        return _wrong_portal(problem)
     tokens = await create_tokens(data)
     tokens["password_temporary"] = bool(user.get("passwordTemporary"))
     await update_last_login(db, data["user_id"])
