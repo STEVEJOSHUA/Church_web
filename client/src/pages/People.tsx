@@ -78,6 +78,14 @@ import { LiquidMetalButton } from "@/components/effects/liquid-metal";
 import { SectionShell } from "@/components/section/SectionShell";
 import { PeopleImportDialog } from "@/components/PeopleImportDialog";
 
+/** Digits typed into a phone search, without a +91 / 0 prefix, so "+91 98410 12345" finds 9841012345. */
+function phoneDigitsQuery(value: string) {
+  const d = digitsOnly(value || "");
+  if (d.length > 10 && d.startsWith("91")) return d.slice(2);
+  if (d.length === 11 && d.startsWith("0")) return d.slice(1);
+  return d;
+}
+
 const MONTH_FILTER_OPTIONS = [
   { value: "01", label: "January" },
   { value: "02", label: "February" },
@@ -413,16 +421,21 @@ export default function People() {
 
   const filteredPeople = useMemo(() => {
     const rows = people;
-    const text = searchQuery.trim().toLowerCase();
+    const text = searchQuery.trim().toLowerCase().replace(/\s+/g, " ");
+    const textDigits = phoneDigitsQuery(searchQuery);
+    const phoneQ = phoneDigitsQuery(phoneFilter);
     return rows.filter((person: Person) => {
       const email = (person.email || "").toLowerCase();
-      const phone = person.phone || "";
+      const phones = [person.mobilePhone, person.phone].map((n) => digitsOnly(n || "")).filter(Boolean);
+      const name = `${person.firstName} ${person.lastName}`.toLowerCase().replace(/\s+/g, " ");
       const groupsForPerson = Array.isArray(person.groups) ? person.groups : [];
       const matchesSearch =
         !text ||
-        `${person.firstName} ${person.lastName}`.toLowerCase().includes(text) ||
+        name.includes(text) ||
+        `${person.lastName} ${person.firstName}`.toLowerCase().includes(text) ||
+        (person.memberId || "").toLowerCase().includes(text) ||
         email.includes(text) ||
-        phone.includes(searchQuery);
+        (textDigits.length >= 3 && phones.some((n) => n.includes(textDigits)));
       const c = columnFilters;
       const hid = person.householdId ? String(person.householdId) : "";
       const matchesHousehold =
@@ -450,8 +463,7 @@ export default function People() {
       const weddingM = monthFromDate(person.weddingDate);
       const matchesWeddingMonth =
         c.weddingMonth.length === 0 || (weddingM && c.weddingMonth.includes(weddingM));
-      const phoneQ = phoneFilter.trim();
-      const matchesPhone = !phoneQ || phone.includes(phoneQ);
+      const matchesPhone = !phoneQ || phones.some((n) => n.includes(phoneQ));
       const missing = person.missingDetails || [];
       const matchesDetails =
         c.details.length === 0 || (missing.length > 0 && (c.details.includes("any") || missing.some((m) => c.details.includes(m))));
@@ -823,28 +835,33 @@ export default function People() {
 
       <Card>
         <CardContent className="p-4">
-          <div className="flex flex-col gap-4 md:flex-row md:items-center">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative min-w-0 flex-1">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  aria-label="Search people"
+                  placeholder="Search by name, member ID, email or phone..."
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    const v = e.target.value.trim();
+                    if (v) setSearchParams({ q: v });
+                    else setSearchParams({});
+                  }}
+                  className="w-full pl-9"
+                />
+              </div>
               <Input
-                placeholder="Search by name, email, or phone..."
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  const v = e.target.value.trim();
-                  if (v) setSearchParams({ q: v });
-                  else setSearchParams({});
-                }}
-                className="pl-9"
+                aria-label="Filter by phone number"
+                inputMode="tel"
+                placeholder="Filter by phone number..."
+                value={phoneFilter}
+                onChange={(e) => setPhoneFilter(e.target.value)}
+                className="h-11 w-full sm:h-10 sm:w-56"
               />
             </div>
             <div className="flex flex-wrap gap-2 items-center">
-              <Input
-                placeholder="Filter phone..."
-                value={phoneFilter}
-                onChange={(e) => setPhoneFilter(e.target.value)}
-                className="h-11 w-full sm:h-9 sm:w-36"
-              />
               <ColumnFilterPopover
                 label="Details"
                 options={[

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, MEMBER, enterCode, readDevCode, signIn } from "./helpers";
+import { ADMIN, API_URL, MEMBER, enterCode, readDevCode, signIn, uniqueMobile, uniqueSuffix } from "./helpers";
 
 test.describe("people actions and shared sign-in", () => {
   test("TC-PEO-10 row menu opens only the chosen action; details come from View details", async ({ page }) => {
@@ -39,5 +39,40 @@ test.describe("people actions and shared sign-in", () => {
 
     await expect(page).toHaveURL(/\/admin\/login/, { timeout: 15000 });
     await expect(page.locator("[data-sonner-toast]").filter({ hasText: "another tab" }).first()).toBeVisible();
+  });
+});
+
+test.describe("people search", () => {
+  test("TC-PEO-11 search finds people by name, member ID and mobile; phone filter reads the mobile", async ({ page }) => {
+    await signIn(page, "admin", ADMIN);
+    const suffix = uniqueSuffix();
+    const mobile = uniqueMobile();
+    const token = await page.evaluate(() => localStorage.getItem("access_token"));
+    const res = await page.request.post(`${API_URL}/people`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { firstName: `Findme${suffix}`, lastName: "Searchtest", gender: "female", birthDate: "1995-01-01", maritalStatus: "single", mobilePhone: mobile, role: "head", joinDate: "2026-01-01", address: { street: "", city: "", state: "", zip: "" } },
+    });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    const memberId = (await res.json()).data.memberId as string;
+
+    await page.goto("/admin/people");
+    const search = page.getByLabel("Search people");
+    const phone = page.getByLabel("Filter by phone number");
+    const box = await search.boundingBox();
+    expect(box?.width ?? 0).toBeGreaterThan(200);
+    const rows = page.locator("tbody tr");
+    const target = rows.filter({ hasText: `Findme${suffix}` });
+
+    await phone.fill(`+91 ${mobile.slice(0, 5)} ${mobile.slice(5)}`);
+    await expect(target).toHaveCount(1);
+    await expect(rows).toHaveCount(1);
+    await phone.fill("");
+
+    await search.fill(`findme${suffix} searchtest`);
+    await expect(target).toHaveCount(1);
+    await search.fill(memberId.toLowerCase());
+    await expect(target).toHaveCount(1);
+    await search.fill(mobile.slice(-6));
+    await expect(target).toHaveCount(1);
   });
 });
