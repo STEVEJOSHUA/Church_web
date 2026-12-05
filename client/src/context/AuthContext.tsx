@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { authAPI, LoginResponse } from "@/api/auth";
+import { toast } from "sonner";
 import { clearPushSubscriptionOnLogout } from "@/hooks/usePwa";
 import {
   readAdminFromAccessToken,
@@ -93,6 +94,43 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setUser({ userId, personId, admin, volunteer, permissions, portal });
     }
     setLoading(false);
+  }, []);
+
+  // All portals share one browser storage, so signing in or out in another tab
+  // replaces this tab's session. Reload so this tab never keeps showing one
+  // account's screens while sending another account's requests.
+  const currentUserId = user?.userId;
+  useEffect(() => {
+    if (!currentUserId) return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.storageArea !== localStorage || (e.key !== null && e.key !== "user_id")) return;
+      if (localStorage.getItem("user_id") === currentUserId) return;
+      try {
+        sessionStorage.setItem("account_switched", "1");
+      } catch {
+      }
+      window.location.reload();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [currentUserId]);
+
+  useEffect(() => {
+    let switched = false;
+    try {
+      switched = sessionStorage.getItem("account_switched") === "1";
+      sessionStorage.removeItem("account_switched");
+    } catch {
+    }
+    if (!switched) return;
+    const timer = window.setTimeout(
+      () =>
+        toast.info("You signed in or out in another tab, so this tab now follows that account. To use two accounts at once, use a private window or another browser.", {
+          duration: 10000,
+        }),
+      600,
+    );
+    return () => window.clearTimeout(timer);
   }, []);
 
   const requestCode = async (identifier: string, portal: AuthPortal, channel?: "sms" | "email") => {

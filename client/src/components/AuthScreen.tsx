@@ -203,11 +203,12 @@ export function AuthScreen({ portal, title, description, redirectTo, footer }: A
               )}
               {step === "identify" ? (
                 <div className="space-y-2">
-                  <Label htmlFor="mobile">Mobile or email</Label>
+                  <Label htmlFor="signin-identifier">Mobile or email</Label>
                   <Input
-                    id="mobile"
+                    id="signin-identifier"
+                    name={`${portal}-signin`}
                     type="text"
-                    autoComplete="username"
+                    autoComplete={method === "password" ? "username" : "off"}
                     autoCapitalize="none"
                     autoCorrect="off"
                     spellCheck={false}

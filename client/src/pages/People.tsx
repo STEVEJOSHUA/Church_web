@@ -15,6 +15,7 @@ import {
   Users,
   ChevronDown,
   Filter,
+  Info,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -701,6 +702,10 @@ export default function People() {
           <DropdownMenuContent align="end">
             <DropdownMenuLabel>Actions</DropdownMenuLabel>
             <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => setDetailPersonId(person.id)}>
+              <Info className="mr-2 h-4 w-4" />
+              View details
+            </DropdownMenuItem>
             {canWrite("people") && (
             <DropdownMenuItem onClick={() => openEdit(person)}>
               <Edit className="mr-2 h-4 w-4" />
@@ -961,7 +966,6 @@ export default function People() {
         columns={columns}
         data={filteredPeople}
         emptyMessage="No people found matching your filters"
-        onRowClick={(p) => setDetailPersonId(p.id)}
       />
       </QueryState>
 
